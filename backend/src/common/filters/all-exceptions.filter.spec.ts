@@ -40,7 +40,7 @@ describe('AllExceptionsFilter — 統一錯誤格式', () => {
     const { status, body } = normalize(new Error('database password is hunter2'));
     expect(status).toBe(500);
     expect(body).toEqual({
-      error: { code: 'COMMON_INTERNAL_ERROR', message: '伺服器內部錯誤', details: {} },
+      error: { code: 'COMMON_INTERNAL_ERROR', message: '系統發生問題，請稍後再試。', details: {} },
     });
     expect(JSON.stringify(body)).not.toContain('hunter2');
   });

@@ -30,7 +30,8 @@ describe('Grades / Announcements / Analytics e2e (M5)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app);
-    await app.init();
+    // 固定監聽 127.0.0.1：supertest 每次請求開隨機埠時，可能連到本機其他程式
+    await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
 
     const teacher = await request(app.getHttpServer())
@@ -190,6 +191,31 @@ describe('Grades / Announcements / Analytics e2e (M5)', () => {
         .send({ entries: [{ studentId: '00000000-0000-0000-0000-000000000000', score: 50 }] })
         .expect(400);
       expect(invalid.body.error.code).toBe('GRADE_ENTRY_STUDENT_INVALID');
+
+      // 打錯一筆 → 列得出來、刪得掉；學生不可看也不可刪
+      const wrong = await request(app.getHttpServer())
+        .post(`/v1/grade-categories/${daily.id}/entries`)
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .send({ entries: [{ studentId: studentAId, score: 8 }] })
+        .expect(201);
+      const entryId = wrong.body.data[0].id;
+      await request(app.getHttpServer())
+        .delete(`/v1/grade-entries/${entryId}`)
+        .set('Authorization', `Bearer ${studentTokenA}`)
+        .expect(403);
+      await request(app.getHttpServer())
+        .get(`/v1/grade-categories/${daily.id}/entries`)
+        .set('Authorization', `Bearer ${studentTokenA}`)
+        .expect(403);
+      await request(app.getHttpServer())
+        .delete(`/v1/grade-entries/${entryId}`)
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .expect(204);
+      const left = await request(app.getHttpServer())
+        .get(`/v1/grade-categories/${daily.id}/entries`)
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .expect(200);
+      expect(left.body.data.map((e: { score: number }) => e.score).sort()).toEqual([80, 90]);
     });
 
     it('加權總表：類別平均 × 權重；學生版只看自己', async () => {
@@ -213,6 +239,13 @@ describe('Grades / Announcements / Analytics e2e (M5)', () => {
         .expect(200);
       expect(mine.body.data).toHaveLength(1);
       expect(mine.body.data[0].weightedTotal).toBe(45);
+
+      // 不是班上第一位的學生也要拿到自己的分數
+      const second = await request(app.getHttpServer())
+        .get(`/v1/students/${studentBId}/grades`)
+        .set('Authorization', `Bearer ${studentTokenB}`)
+        .expect(200);
+      expect(second.body.data[0].weightedTotal).toBe(52.5); // 90×30% + 85×30%
 
       // 學生查他人的 → 403
       await request(app.getHttpServer())
@@ -356,7 +389,12 @@ describe('Grades / Announcements / Analytics e2e (M5)', () => {
         .get(`/v1/students/${studentAId}/progress`)
         .set('Authorization', `Bearer ${studentTokenA}`)
         .expect(200);
-      expect(res.body.scoreTrends.length).toBeGreaterThanOrEqual(2);
+      expect(res.body.scoreTrends).toHaveLength(1); // 學生只看得到已發還的分數
+      const teacherView = await request(app.getHttpServer())
+        .get(`/v1/students/${studentAId}/progress`)
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .expect(200);
+      expect(teacherView.body.scoreTrends.length).toBeGreaterThanOrEqual(2);
       expect(res.body.summary.totalAnalyses).toBe(0);
       expect(res.body.summary.errorRateChange).toBeNull();
     });

@@ -23,7 +23,8 @@ describe('Auth e2e (supertest)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app);
-    await app.init();
+    // 固定監聽 127.0.0.1：supertest 每次請求開隨機埠時，可能連到本機其他程式
+    await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
   });
 

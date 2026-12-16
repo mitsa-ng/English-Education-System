@@ -67,6 +67,21 @@ export class GradesController {
 
   // ── 分項成績 ────────────────────────────────────────────────────────────
 
+  @Get('grade-categories/:categoryId/entries')
+  @Roles('TEACHER', 'ASSISTANT')
+  @ApiOperation({ summary: '列出類別內已登打的每一筆成績' })
+  async listEntries(@CurrentUser() user: AuthenticatedUser, @Param('categoryId') categoryId: string) {
+    return this.grades.listEntries(user, categoryId);
+  }
+
+  @Delete('grade-entries/:entryId')
+  @Roles('TEACHER', 'ASSISTANT')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: '刪除一筆登打錯誤的成績' })
+  async deleteEntry(@CurrentUser() user: AuthenticatedUser, @Param('entryId') entryId: string): Promise<void> {
+    await this.grades.deleteEntry(user, entryId);
+  }
+
   @Post('grade-categories/:categoryId/entries')
   @Roles('TEACHER', 'ASSISTANT')
   @HttpCode(HttpStatus.CREATED)

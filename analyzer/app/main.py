@@ -8,14 +8,16 @@ env 未設定時為開發模式（放行並記警告）。
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+from typing import Optional
 
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from . import pipeline
-from .contracts import AnalyzeFileResponse, AnalyzeResponse, HealthResponse
+from . import assist as assist_mod, llm_providers, pipeline
+from .contracts import AnalyzeFileResponse, AnalyzeResponse, HealthResponse, TestConnectionResponse
 from .language_prompts import LANGUAGES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -63,7 +65,7 @@ def ensure_language(language: str) -> None:
 
 def ensure_ollama() -> None:
     if not pipeline.check_ollama():
-        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", "Ollama 服務不可達", {"ollamaUrl": pipeline.OLLAMA_URL})
+        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", "目前沒有可用的 AI 服務，請先到「AI 設定」連結一個 AI 服務。", {"ollamaUrl": pipeline.OLLAMA_URL})
 
 
 @app.get("/internal/health", dependencies=[Depends(require_token)])
@@ -71,28 +73,71 @@ def health() -> HealthResponse:
     return HealthResponse(ollama="reachable" if pipeline.check_ollama() else "unreachable", model=pipeline.DEFAULT_MODEL)
 
 
+@app.post("/internal/test-connection", response_model=TestConnectionResponse, dependencies=[Depends(require_token)])
+def test_connection(payload: dict) -> TestConnectionResponse:
+    llm_config = (payload or {}).get("llmConfig")
+    if llm_config is not None and not isinstance(llm_config, dict):
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig 必須為物件")
+    result = llm_providers.test_provider_connection(llm_config)
+    return TestConnectionResponse(**result)
+
+
 @app.post("/internal/analyze", response_model=AnalyzeResponse, dependencies=[Depends(require_token)])
 def analyze(payload: dict) -> AnalyzeResponse:
     text = (payload or {}).get("text", "")
     language = (payload or {}).get("language") or "en"
     model = (payload or {}).get("model")
+    llm_config = (payload or {}).get("llmConfig")
 
     if not isinstance(text, str) or not text.strip():
         raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "text 不可為空")
     if len(text) > MAX_TEXT_CHARS:
-        raise AnalyzerError(400, "ANALYZER_TEXT_TOO_LONG", f"text 超過 {MAX_TEXT_CHARS} 字")
+        raise AnalyzerError(400, "ANALYZER_TEXT_TOO_LONG", f"內容超過 {MAX_TEXT_CHARS} 字，請縮短後再試。")
+    if llm_config is not None and not isinstance(llm_config, dict):
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig 必須為物件")
     ensure_language(language)
-    ensure_ollama()
+    if not pipeline._uses_custom_provider(llm_config):
+        ensure_ollama()
 
     try:
-        return pipeline.analyze_text(text, language, model)
+        return pipeline.analyze_text(text, language, model, llm_config=llm_config)
+    except ValueError as exc:
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", str(exc)) from exc
     except pipeline.OllamaUnavailable as exc:
-        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", f"Ollama 呼叫失敗：{exc}") from exc
+        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", str(exc)) from exc
     except AnalyzerError:
         raise
     except Exception as exc:  # noqa: BLE001 — 引擎任何例外統一 500，不外洩細節
         logger.exception("analyze failed")
-        raise AnalyzerError(500, "ANALYZER_INTERNAL_ERROR", "分析引擎內部錯誤") from exc
+        raise AnalyzerError(500, "ANALYZER_INTERNAL_ERROR", "AI 分析時發生問題，請稍後再試。") from exc
+
+
+@app.post("/internal/assist", dependencies=[Depends(require_token)])
+def assist(payload: dict) -> dict:
+    payload = payload or {}
+    atype = payload.get("assignmentType")
+    questions = payload.get("questions")
+    answers = payload.get("answers")
+    llm_config = payload.get("llmConfig")
+    if atype not in assist_mod.QUESTION_TYPES:
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", f"不支援的題型：{atype}")
+    if not isinstance(questions, list) or not questions or not all(isinstance(q, dict) for q in questions):
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "questions 必須為非空陣列")
+    if not isinstance(answers, dict):
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "answers 必須為物件")
+    if llm_config is not None and not isinstance(llm_config, dict):
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig 必須為物件")
+    if atype != "MULTIPLE_CHOICE" and not pipeline._uses_custom_provider(llm_config):
+        ensure_ollama()
+    try:
+        return assist_mod.assist(atype, str(payload.get("passage") or ""), questions, answers, llm_config)
+    except ValueError as exc:
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", str(exc)) from exc
+    except llm_providers.ProviderRequestError as exc:
+        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("assist failed")
+        raise AnalyzerError(500, "ANALYZER_INTERNAL_ERROR", "AI 分析時發生問題，請稍後再試。") from exc
 
 
 @app.post("/internal/analyze-file", response_model=AnalyzeFileResponse, dependencies=[Depends(require_token)])
@@ -101,28 +146,46 @@ async def analyze_file_endpoint(
     language: str = Form("en"),
     spellCorrect: bool = Form(False),
     annotate: bool = Form(True),
+    llmConfig: Optional[str] = Form(None),
 ) -> AnalyzeFileResponse:
     data = await file.read()
     filename = file.filename or ""
+
+    parsed_llm_config = None
+    if llmConfig:
+        try:
+            parsed_llm_config = json.loads(llmConfig)
+        except json.JSONDecodeError as exc:
+            raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig JSON 格式錯誤") from exc
+        if not isinstance(parsed_llm_config, dict):
+            raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig 必須為物件")
 
     if len(data) > MAX_UPLOAD_BYTES:
         raise AnalyzerError(400, "ANALYZER_FILE_TOO_LARGE", "檔案超過 20MB")
     ensure_language(language)
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if ext not in ("pdf", "png", "jpg", "jpeg"):
-        raise AnalyzerError(415, "ANALYZER_UNSUPPORTED_MEDIA_TYPE", f"不支援的檔案類型：.{ext or '(無副檔名)'}")
-    ensure_ollama()
+        raise AnalyzerError(415, "ANALYZER_UNSUPPORTED_MEDIA_TYPE", "AI 只能分析 PDF、JPG、PNG 檔，這份檔案請直接下載批改。")
+    if not pipeline._uses_custom_provider(parsed_llm_config):
+        ensure_ollama()
 
     try:
-        return pipeline.analyze_file(data, filename, language, spell_correct=spellCorrect, annotate=annotate)
+        return pipeline.analyze_file(
+            data,
+            filename,
+            language,
+            spell_correct=spellCorrect,
+            annotate=annotate,
+            llm_config=parsed_llm_config,
+        )
     except pipeline._NoTextError as exc:
         raise AnalyzerError(422, "ANALYZER_OCR_NO_TEXT", "OCR 無法抽出文字，請確認掃描品質（建議 ≥200 DPI）") from exc
     except ValueError as exc:
         raise AnalyzerError(415, "ANALYZER_UNSUPPORTED_MEDIA_TYPE", str(exc)) from exc
     except pipeline.OllamaUnavailable as exc:
-        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", f"Ollama 呼叫失敗：{exc}") from exc
+        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", str(exc)) from exc
     except AnalyzerError:
         raise
     except Exception as exc:  # noqa: BLE001
         logger.exception("analyze-file failed")
-        raise AnalyzerError(500, "ANALYZER_INTERNAL_ERROR", "分析引擎內部錯誤") from exc
+        raise AnalyzerError(500, "ANALYZER_INTERNAL_ERROR", "AI 分析時發生問題，請稍後再試。") from exc

@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional } from 'class-validator';
 import { PageQuery } from '../../../common/types/pagination';
+import { ASSIGNMENT_TYPES, type AssignmentTypeValue } from './question.dto';
 
 export class ListAssignmentsQueryDto extends PageQuery {
   @ApiPropertyOptional({ enum: ['DRAFT', 'PUBLISHED', 'CLOSED'] })
@@ -8,8 +9,8 @@ export class ListAssignmentsQueryDto extends PageQuery {
   @IsIn(['DRAFT', 'PUBLISHED', 'CLOSED'])
   status?: 'DRAFT' | 'PUBLISHED' | 'CLOSED';
 
-  @ApiPropertyOptional({ enum: ['ESSAY', 'GENERAL'] })
+  @ApiPropertyOptional({ enum: ASSIGNMENT_TYPES })
   @IsOptional()
-  @IsIn(['ESSAY', 'GENERAL'])
-  type?: 'ESSAY' | 'GENERAL';
+  @IsIn(ASSIGNMENT_TYPES)
+  type?: AssignmentTypeValue;
 }

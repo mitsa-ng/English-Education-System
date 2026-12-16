@@ -458,7 +458,7 @@ paths:
           schema: { type: string, enum: [DRAFT, PUBLISHED, CLOSED] }
         - name: type
           in: query
-          schema: { type: string, enum: [ESSAY, GENERAL] }
+          schema: { type: string, enum: [ESSAY, GENERAL, MULTIPLE_CHOICE, SEMANTIC, PRAGMATIC, READING] }
       responses:
         "200":
           description: 作業列表
@@ -603,6 +603,37 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example:
                 error: { code: SUBMISSION_NOT_ACCEPTABLE, message: 作業未開放提交, details: { assignmentStatus: CLOSED } }
+
+  /v1/submissions/mine:
+    get:
+      tags: [Submissions]
+      operationId: listMySubmissions
+      summary: 學生自己的所有提交（發還前不含分數與評語）
+      responses:
+        "200":
+          description: 提交列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/SubmissionDetail"
+                        - type: object
+                          properties:
+                            assignmentTitle: { type: string }
+                            className: { type: string }
+                            questions:
+                              type: array
+                              nullable: true
+                              description: 題目（不含 answer）
+                              items: { $ref: "#/components/schemas/AssignmentQuestion" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
 
   /v1/submissions/{submissionId}:
     parameters:
@@ -820,9 +851,44 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/grade-entries/{entryId}:
+    parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Grades]
+      operationId: deleteGradeEntry
+      summary: 刪除一筆登打錯誤的成績
+      responses:
+        "204": { description: 已刪除 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/grade-categories/{categoryId}/entries:
     parameters:
       - $ref: "#/components/parameters/categoryId"
+    get:
+      tags: [Grades]
+      operationId: listGradeEntries
+      summary: 列出類別內已登打的每一筆成績
+      responses:
+        "200":
+          description: 成績列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/GradeEntry" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [Grades]
       operationId: createGradeEntry
@@ -1213,7 +1279,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example:
-            error: { code: COMMON_VALIDATION_FAILED, message: 請求參數驗證失敗, details: { field: page, reason: 須為正整數 } }
+            error: { code: COMMON_VALIDATION_FAILED, message: 填寫的內容格式不正確，請檢查後再試。, details: { field: page, reason: 須為正整數 } }
     Unauthorized:
       description: 未認證（401）
       content:
@@ -1445,11 +1511,27 @@ components:
         id: { type: string, format: uuid }
         classId: { type: string, format: uuid }
         title: { type: string }
-        type: { type: string, enum: [ESSAY, GENERAL] }
+        type: { type: string, enum: [ESSAY, GENERAL, MULTIPLE_CHOICE, SEMANTIC, PRAGMATIC, READING] }
         status: { type: string, enum: [DRAFT, PUBLISHED, CLOSED] }
         dueAt: { type: string, format: date-time, nullable: true }
         submissionCount: { type: integer, description: 已提交人數（教師視角） }
+        pendingGradingCount: { type: integer, description: 待批改份數（教師視角，僅列表） }
+        questions:
+          type: array
+          nullable: true
+          description: 題目型作業的題目；學生端回應不含 answer
+          items: { $ref: "#/components/schemas/AssignmentQuestion" }
         createdAt: { type: string, format: date-time }
+
+    AssignmentQuestion:
+      type: object
+      required: [id, prompt]
+      properties:
+        id: { type: string, maxLength: 40 }
+        prompt: { type: string, maxLength: 2000 }
+        options: { type: array, maxItems: 8, items: { type: string }, description: 選擇題選項，依序為 A、B、C… }
+        answer: { type: string, description: 選擇題代號或參考答案（僅教師可見） }
+        points: { type: integer, minimum: 0, maximum: 100 }
 
     AssignmentDetail:
       allOf:
@@ -1468,9 +1550,13 @@ components:
       properties:
         title: { type: string, maxLength: 120 }
         description: { type: string }
-        type: { type: string, enum: [ESSAY, GENERAL] }
+        type: { type: string, enum: [ESSAY, GENERAL, MULTIPLE_CHOICE, SEMANTIC, PRAGMATIC, READING] }
         dueAt: { type: string, format: date-time }
         publishNow: { type: boolean, default: false, description: true 則建立後直接 PUBLISHED }
+        questions:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/AssignmentQuestion" }
 
     UpdateAssignmentRequest:
       type: object
@@ -1479,6 +1565,10 @@ components:
         description: { type: string }
         dueAt: { type: string, format: date-time, nullable: true }
         status: { type: string, enum: [DRAFT, PUBLISHED, CLOSED] }
+        questions:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/AssignmentQuestion" }
 
     SubmissionRow:
       type: object
@@ -1502,6 +1592,11 @@ components:
         assignmentId: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
         content: { type: string, nullable: true }
+        answers:
+          type: object
+          nullable: true
+          description: "題目作答 { questionId: 答案 }（選擇題為 A/B/C…）"
+          additionalProperties: { type: string }
         status: { type: string, enum: [SUBMITTED, GRADED, RETURNED] }
         submittedAt: { type: string, format: date-time }
         gradedAt: { type: string, format: date-time, nullable: true }
@@ -1520,6 +1615,10 @@ components:
       type: object
       properties:
         content: { type: string, description: 作業本文（作文必填） }
+        answers:
+          type: object
+          description: "題目作答 { questionId: 答案 }（選擇題為 A/B/C…）"
+          additionalProperties: { type: string }
         newAttachmentIds:
           type: array
           description: 先經 /v1/uploads 取得的 attachmentId（取代舊附件）
@@ -1566,6 +1665,28 @@ components:
                     grammarCount: { type: integer }
                     semanticCount: { type: integer }
                     wordCount: { type: integer }
+                items:
+                  type: array
+                  description: 題目型作業的逐題 AI 建議（僅供教師參考，不寫入成績）
+                  items:
+                    type: object
+                    properties:
+                      questionId: { type: string }
+                      studentAnswer: { type: string }
+                      maxPoints: { type: number }
+                      verdict: { type: string, nullable: true, enum: [correct, partial, incorrect, unanswered] }
+                      suggestedPoints: { type: number, nullable: true }
+                      rationale: { type: string }
+                      teachingTip: { type: string }
+                assistSummary:
+                  type: object
+                  properties:
+                    questionCount: { type: integer }
+                    answeredCount: { type: integer }
+                    suggestedTotal: { type: number }
+                    maxTotal: { type: number }
+                    aiUsed: { type: boolean }
+                    note: { type: string, nullable: true }
             annotatedPdfAttachmentId: { type: string, format: uuid, nullable: true }
 
     AnalysisErrorItem:

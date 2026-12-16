@@ -83,7 +83,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
               status === HttpStatus.BAD_REQUEST
                 ? ErrorCode.COMMON_VALIDATION_FAILED
                 : ErrorCode.COMMON_INTERNAL_ERROR,
-            message: status === HttpStatus.BAD_REQUEST ? '請求參數驗證失敗' : message,
+            message: status === HttpStatus.BAD_REQUEST
+                ? '填寫的內容格式不正確，請檢查後再試。'
+                : '找不到這個功能或無法執行，請重新整理頁面後再試。',
             details,
           },
         },
@@ -95,7 +97,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       body: {
         error: {
           code: ErrorCode.COMMON_INTERNAL_ERROR,
-          message: '伺服器內部錯誤',
+          message: '系統發生問題，請稍後再試。',
           details: {},
         },
       },

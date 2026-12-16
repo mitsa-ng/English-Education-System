@@ -1,0 +1,165 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ResponsiveLayout } from '../ResponsiveLayout';
+import { RouteGuard } from '../../components/auth/RouteGuard';
+import { notificationsApi } from '../../api/notifications';
+import type { AuthContextValue } from '../../context/AuthContext';
+
+const mockUseAuth = vi.fn<() => AuthContextValue>();
+
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => mockUseAuth(),
+}));
+
+function makeAuth(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
+  return {
+    user: { id: 't1', role: 'TEACHER', name: '王小明老師', email: 'teacher@demo.local' },
+    accessToken: 'tok',
+    isAuthenticated: true,
+    isLoading: false,
+    login: vi.fn(),
+    logout: vi.fn().mockResolvedValue(undefined),
+    refreshSession: vi.fn().mockResolvedValue('tok'),
+    updateUser: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe('ResponsiveLayout & RouteGuard', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.classList.remove('dark');
+    vi.restoreAllMocks();
+    vi.spyOn(notificationsApi, 'list').mockResolvedValue({
+      data: [],
+      pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
+    });
+  });
+
+  it('renders all 6 Teacher navigation routes and toggles Dark Mode', async () => {
+    const user = userEvent.setup();
+    mockUseAuth.mockReturnValue(makeAuth());
+
+    render(
+      <MemoryRouter initialEntries={['/teacher']}>
+        <ResponsiveLayout>
+          <div>Teacher Content</div>
+        </ResponsiveLayout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Teacher Content')).toBeInTheDocument();
+    const expectedPaths = [
+      '/teacher',
+      '/teacher/classes',
+      '/teacher/assignments',
+      '/teacher/grading',
+      '/teacher/gradebook',
+      '/teacher/announcements',
+      '/teacher/ai-settings',
+    ];
+    for (const path of expectedPaths) {
+      expect(document.querySelector(`a[href="${path}"]`)).toBeTruthy();
+    }
+
+    const themeBtn = screen.getByRole('button', { name: '切換為深色模式' });
+    await user.click(themeBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('eet_theme')).toBe('dark');
+  });
+
+  it('renders all 5 Student navigation routes, server pill, and unread badge', () => {
+    mockUseAuth.mockReturnValue(
+      makeAuth({
+        user: { id: 's1', role: 'STUDENT', name: '陳小華', studentProfile: { id: 'sp1' } },
+      }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/student']}>
+        <ResponsiveLayout unreadNotificationCount={3}>
+          <div>Student Content</div>
+        </ResponsiveLayout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Student Content')).toBeInTheDocument();
+    const expectedPaths = [
+      '/student',
+      '/student/assignments',
+      '/student/submissions',
+      '/student/notifications',
+      '/student/servers',
+      '/student/ai-settings',
+    ];
+    for (const path of expectedPaths) {
+      expect(document.querySelector(`a[href="${path}"]`)).toBeTruthy();
+    }
+    expect(screen.getByTitle('切換教師伺服器')).toBeInTheDocument();
+    expect(screen.getByLabelText('通知 (3 則未讀)')).toBeInTheDocument();
+  });
+
+  it('enforces RouteGuard authentication, role, and guestOnly rules', () => {
+    // 1. Unauthenticated -> redirected to /login
+    mockUseAuth.mockReturnValue(makeAuth({ user: null, accessToken: null, isAuthenticated: false }));
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/teacher']}>
+        <Routes>
+          <Route
+            path="/teacher"
+            element={
+              <RouteGuard requireAuth allowedRoles={['TEACHER']}>
+                <div>Secret Teacher</div>
+              </RouteGuard>
+            }
+          />
+          <Route path="/login" element={<div>Login Page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Login Page')).toBeInTheDocument();
+    unmount();
+
+    // 2. Wrong role -> redirected to /unauthorized
+    mockUseAuth.mockReturnValue(
+      makeAuth({ user: { id: 's1', role: 'STUDENT', name: 'Student' } }),
+    );
+    const { unmount: unmount2 } = render(
+      <MemoryRouter initialEntries={['/teacher']}>
+        <Routes>
+          <Route
+            path="/teacher"
+            element={
+              <RouteGuard requireAuth allowedRoles={['TEACHER']}>
+                <div>Secret Teacher</div>
+              </RouteGuard>
+            }
+          />
+          <Route path="/unauthorized" element={<div>Unauthorized</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Unauthorized')).toBeInTheDocument();
+    unmount2();
+
+    // 3. Authenticated student hitting guestOnly /login -> redirected to /student
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Routes>
+          <Route
+            path="/login"
+            element={
+              <RouteGuard guestOnly>
+                <div>Login Form</div>
+              </RouteGuard>
+            }
+          />
+          <Route path="/student" element={<div>Student Home</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Student Home')).toBeInTheDocument();
+  });
+});

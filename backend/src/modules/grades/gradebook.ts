@@ -111,7 +111,9 @@ export function gradebookToCsv(gradebook: Gradebook): string {
   return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 
-function csvEscape(value: string): string {
+function csvEscape(raw: string): string {
+  // 姓名由學生自填，= + - @ 開頭會被 Excel 當公式執行，前面補單引號
+  const value = /^[=+\-@\t]/.test(raw) ? `'${raw}` : raw;
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 

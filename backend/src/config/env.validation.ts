@@ -23,6 +23,8 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
   // MinIO（S3 相容）檔案儲存；預設對應 compose 內部服務
   MINIO_ENDPOINT: z.string().default('http://localhost:9000'),
+  /** 瀏覽器上傳／下載用的對外位址；`/` 表示與網站同源（由反向代理轉發）。未設則直接用 MINIO_ENDPOINT。 */
+  MINIO_PUBLIC_URL: z.string().optional(),
   MINIO_ACCESS_KEY: z.string().default('minioadmin'),
   MINIO_SECRET_KEY: z.string().default('minioadmin'),
   MINIO_BUCKET: z.string().default('ees-attachments'),

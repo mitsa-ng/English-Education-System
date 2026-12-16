@@ -49,3 +49,11 @@ class HealthResponse(BaseModel):
     ollama: str = Field(description="reachable / unreachable")
     model: str
     engineVersion: str = ENGINE_VERSION
+
+
+class TestConnectionResponse(BaseModel):
+    ok: bool
+    provider: str
+    model: str
+    latencyMs: int
+    message: str

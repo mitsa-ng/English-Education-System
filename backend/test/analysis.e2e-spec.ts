@@ -100,7 +100,8 @@ describe('Analysis e2e (M4, fake engine)', () => {
       .compile();
     app = moduleRef.createNestApplication();
     configureApp(app);
-    await app.init();
+    // 固定監聽 127.0.0.1：supertest 每次請求開隨機埠時，可能連到本機其他程式
+    await app.listen(0, '127.0.0.1');
 
     const teacher = await request(app.getHttpServer())
       .post('/v1/auth/register')

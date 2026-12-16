@@ -28,7 +28,8 @@ describe('Assignments & Submissions e2e (M3)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app);
-    await app.init();
+    // 固定監聽 127.0.0.1：supertest 每次請求開隨機埠時，可能連到本機其他程式
+    await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
 
     const teacher = await request(app.getHttpServer())
@@ -88,6 +89,12 @@ describe('Assignments & Submissions e2e (M3)', () => {
         .set('Authorization', `Bearer ${studentTokenA}`)
         .expect(200);
       expect(studentView.body.data).toHaveLength(0);
+
+      const askDraft = await request(app.getHttpServer())
+        .get(`/v1/classes/${classId}/assignments?status=DRAFT`)
+        .set('Authorization', `Bearer ${studentTokenA}`)
+        .expect(200);
+      expect(askDraft.body.data).toHaveLength(0);
 
       await request(app.getHttpServer())
         .get(`/v1/assignments/${assignmentId}`)
@@ -246,6 +253,16 @@ describe('Assignments & Submissions e2e (M3)', () => {
       expect(graded.body.status).toBe('GRADED');
       expect(graded.body.grade).toBe(85.5);
 
+      // 暫存的分數與評語，發還前學生看不到
+      const mine = async () => {
+        const res = await request(app.getHttpServer())
+          .get('/v1/submissions/mine')
+          .set('Authorization', `Bearer ${studentTokenA}`)
+          .expect(200);
+        return res.body.data.find((s: { id: string }) => s.id === submissionId);
+      };
+      expect(await mine()).toMatchObject({ status: 'GRADED', grade: null, feedback: null });
+
       const resubmit = await request(app.getHttpServer())
         .post(`/v1/assignments/${assignmentId}/submissions`)
         .set('Authorization', `Bearer ${studentTokenA}`)
@@ -258,6 +275,7 @@ describe('Assignments & Submissions e2e (M3)', () => {
         .set('Authorization', `Bearer ${teacherToken}`)
         .send({ returnToStudent: true })
         .expect(200);
+      expect(await mine()).toMatchObject({ status: 'RETURNED', grade: 85.5, feedback: '拼字注意 friend' });
 
       const again = await request(app.getHttpServer())
         .patch(`/v1/submissions/${submissionId}/grade`)

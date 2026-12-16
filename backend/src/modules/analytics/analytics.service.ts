@@ -60,6 +60,7 @@ export class AnalyticsService {
       where: {
         studentId,
         grade: { not: null },
+        ...(user.role === 'STUDENT' ? { status: 'RETURNED' as const } : {}),
         ...(sinceDate ? { gradedAt: { gte: sinceDate } } : {}),
       },
       orderBy: { gradedAt: 'asc' },

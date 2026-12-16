@@ -1,0 +1,19 @@
+{
+  "name": "英文教學與作文評閱系統",
+  "short_name": "英語教學輔助",
+  "description": "華語地區英文教師教室管理、作文自動分析與學習歷程輔助系統",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FEF7FF",
+  "theme_color": "#6750A4",
+  "lang": "zh-TW",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

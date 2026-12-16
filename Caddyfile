@@ -1,0 +1,63 @@
+{
+	# Admin API disabled inside container
+	admin off
+}
+
+# Listen on configured DOMAIN (automatic HTTPS when a domain is set, or :80 by default)
+# plus :8080 for local/dev port mapping.
+{$DOMAIN::80}, :8080 {
+	# Webroot for static frontend assets
+	root * /srv/frontend/dist
+	encode zstd gzip
+
+	# Security headers
+	header {
+		# Prevent MIME type sniffing
+		X-Content-Type-Options "nosniff"
+		# Clickjacking defense
+		X-Frame-Options "SAMEORIGIN"
+		# Referrer Policy
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Restrict dangerous browser features
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# Remove server identity header
+		-Server
+	}
+
+	# Send HSTS only over HTTPS (never on plaintext HTTP :80 / :8080)
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	# Same-origin reverse proxy (docs/architecture.md §8.2):
+	# Frontend, API, and attachment downloads share the same origin, so arbitrary
+	# cross-origin reflection with credentials is intentionally omitted.
+
+	# API endpoints -> backend:3000
+	handle /v1/* {
+		reverse_proxy backend:3000
+	}
+
+	# OpenAPI / Swagger documentation -> backend:3000
+	handle /docs* {
+		reverse_proxy backend:3000
+	}
+
+	# MinIO storage bucket proxy for presigned attachments
+	handle /ees-attachments/* {
+		# Presigned URLs are signed for the internal host
+		reverse_proxy minio:9000 {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	# Single Page Application (SPA) static files & fallback to index.html
+	handle {
+		# Always revalidate Service Worker and SPA entry HTML so updates reach browsers immediately
+		@no_cache not path /assets/* /icons/*
+		header @no_cache Cache-Control "no-cache"
+		@immutable_assets path /assets/*
+		header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}

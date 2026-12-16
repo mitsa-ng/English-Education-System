@@ -46,3 +46,76 @@
 - Project-EAT 位置：`/Users/mac/Documents/Project-EAT`；引擎公開介面：`NLPEngine.analyse_text/analyse`、`OCREngine.process_pdf`、`Annotator`；錯誤 dict 原生格式 `{original, type, suggestion}`。
 - Prisma CLI 需釘 prisma@6（npx 預設抓到 8.0.0-rc，無 validate/format 指令）。
 - 本機 port 3000 被 AutoClip dev server 佔用中，驗收用 BACKEND_PORT=3100。
+
+---
+
+# M6-M8 全端與前端實作（2026-12-15 完成程式碼、測試、文件與 CI/Release Workflow）
+
+## 目標
+1. 完成 M6（前端教師端 MVP）：Vite + React + Tailwind + openapi-typescript，涵蓋認證、班級、學生、作業、作文批改工作區（AI 分析標註＋教師評語）、成績簿、公告。
+2. 完成 M7（前端學生端 MVP）：多站伺服器管理、邀請碼加入、作業檢視與文字/檔案提交、成績與 AI 批改檢視、通知中心、PWA 離線殼支援。
+3. 完成 M8（架構安全、同源反代與部署）：Caddyfile 反向代理（/v1 與 /docs 導後端，/ 導靜態前端）、Docker Compose 一鍵啟動配置、後端單元測試補齊、角色 RBAC 與 Token 安全隔離、管理員手冊、CI/Release workflow。
+
+## 驗收條件
+- [x] 前端專案建立於 `frontend/`，型別自 `docs/openapi.yaml` 映射（`npm run gen:api`），`tsc --noEmit` 與 `vite build` 零錯誤
+- [x] 響應式佈局：桌面側邊欄與行動端底欄/抽屜流暢切換，按鈕點擊區域 ≥ 44px，無橫向破版
+- [x] 介面符合 antislop 規則：無 em dash、無無意義 AI 漸層/圖示、完整 loading/empty/error 三態、全鍵盤可操作
+- [x] 作文批改工作區支援左右分欄對照（原文與錯誤標註卡片）、手動編輯評語、重新分析觸發
+- [x] 學生端支援多伺服器探索驗證、切換與憑證隔離，加上 PWA manifest + Service Worker
+- [x] Caddyfile（移除任意 Origin 反射與 HTTP HSTS）與 Dockerfile 完備，`docker-compose.yml` 全棧同源配置已靜態驗證
+- [x] 後端修正 `AnalysisService` 佇列 `inputSource` 遺失 bug，補齊分析狀態機/加權成績/RBAC 單元測試（5/5 suites、24/24 tests 綠），`analyzer/` pytest 10/10 綠
+- [x] 文件與 CI/Release 就緒：`.env.example`、`README.md`、`docs/admin-guide.md`、`.github/FUNDING.yml`、`.github/workflows/ci.yml`（新增 `frontend` job 與 audit）、`.github/workflows/release.yml`（`v*` tag 發佈至 GHCR）
+- [x] 實機 Docker 驗證（2026-12-17，kiri）：e2e 58/58、全棧經 Caddy 同源煙霧通過
+- [ ] 推送 `v1.0.0` tag 觸發 GHCR 發佈（待使用者決定）
+
+
+# 2026-12-17 接續：實機 Docker 驗證（本機現有 docker 27.5.1 / compose v5.6.1）
+- [x] 單元測試：backend 40/40、frontend 36/36、analyzer 19/19、eslint 乾淨
+- [x] e2e 58/58（含 AI 設定 migration）
+- [x] 全棧（kiri compose，略過 ollama 2GB 映像）：經 Caddy :8088 打 /v1/health、/v1/discovery、/、SPA 深連結、/docs 皆 200；註冊→建班→PUT ai-settings 金鑰加密落庫、回傳遮罩
+- 踩雷：kiri daemon 隨 session 結束會停，需 `kiri daemon` 重起；~/.docker/config.json 殘留 `credsStore: desktop` 導致 pull 失敗 → 已移除（備份 config.json.bak-20261217）
+- 未做：推 v1.0.0 tag 觸發 GHCR（對外動作，待使用者決定）
+
+# 2026-12-17 題型擴充＋示範資料
+- [x] AssignmentType 加 MULTIPLE_CHOICE / SEMANTIC / PRAGMATIC / READING；Assignment.questions、Submission.answers（migration 20261217120000）；學生端回應拿掉 answer
+- [x] analyzer `/internal/assist`（app/assist.py）：選擇題以答案比對（AI 掛了仍可用，AI 不得改判），開放題 AI 依題型給 verdict/理由/教學建議；只給建議不寫成績
+- [x] 前端：建立作業可貼純文字題目（utils/questions.ts 解析）、學生逐題作答、批改工作區逐題顯示 AI 建議（QuestionAssistReview）
+- [x] 測試：analyzer 23、backend 42＋e2e 58、frontend 39 全綠；openapi lint 通過
+- [x] `node scripts/seed-demo.mjs`：12 生、5 作業、52 份提交全部未批改；老師 demo-teacher@example.com / DemoTeach2026
+- 未做：學生「我的提交」頁未顯示逐題作答與 AI 建議
+
+# 2026-12-17 錯誤訊息改成使用者看得懂
+- [x] 供應商錯誤（429/401/402/5xx/逾時）在 analyzer `describe_request_error` 轉成中文說明＋下一步；原始狀態碼與訊息只進 log
+- [x] 後端未預期例外、前端網路錯誤／反向代理錯誤頁／上傳失敗，同樣不再顯示原文；畫面 helper 只顯示 ApiError 訊息
+- 待處理：`AnalyzerHttpClient.withRetry` 對 5xx 實際不會重試（request() 已先轉成 AnalysisEngineUnavailableError）
+
+# 2026-12-17 NVIDIA NIM 免費模型清單
+- [x] NIM `/v1/models` 不附價格 → 以主機名判定為免費；排除向量/審核/翻譯等不能批改的模型；預設模型改 google/gemma-3-12b-it（原 llama-3.3-70b 已不在清單）
+- 踩雷：用 session 背景跑 `kiri daemon` 到時間會被停、網站斷線 → 改 `open -a Kiri`；LaunchAgent dev.kiri.daemon 目前是停用狀態
+
+# 2026-12-17 題目型作業的分析文字與學生端
+- [x] 批改工作區分析中／完成／失敗文字依題型顯示；狀態改中文；NIM 410/404 → 「模型已停用或帳號不能使用」
+- [x] NIM 預設模型改 nvidia/nemotron-3-ultra-550b-a55b（實測可用；gemma-3-12b-it 列在清單但 404）
+- [x] 學生端：題目型作業顯示逐題作答，不再誤顯示「未偵測到錯誤」；API 不把逐題 AI 建議（含對錯）給學生
+- 待處理：NIM 清單含帳號不能用的模型；backend 重啟時進行中的分析會卡在 PROCESSING
+
+# 2026-12-17 前端 lint＋模擬使用者實測
+- [x] 前端 ESLint 進專案與 CI（`npm run lint`，0 警告）；analyzer 供應商 429/5xx 等 8 秒重試一次（backend 原本的重試從未生效，已移除）；重啟時未完成分析標 FAILED
+- [x] 資料安全：學生看不到暫存分數／評語（submission、progress）、看不到草稿作業（?status=DRAFT）
+- [x] 新增 `GET /v1/submissions/mine`，取代只存在 localStorage 的提交紀錄（換裝置會消失）
+- [x] 批改：未儲存分數換學生不遺失（sessionStorage）；顯示題目說明／文章；AI 逾時 120s→270s
+- [x] 出題：支援 Word 常見格式＋逐題預覽；編輯作業時保留題目 id，插題不會讓學生答案錯位
+- [x] 學生：漏答提醒、待繳數正確、手機點選後捲到明細、作答附題目
+- 待處理：react-router-dom 6 有 high 漏洞，`npm audit` 會讓 CI 失敗，修正需升 v7
+
+# 2026-12-17 上傳／成績簿／公告／邀請碼／手機批改實測
+- [x] react-router-dom 升 7.18.8，`npm audit` 0 漏洞
+- [x] 檔案上傳／下載原本全壞：presigned URL 用內部主機 minio:9000。新增 `MINIO_PUBLIC_URL`（compose 預設 `/`，同源），Caddy 轉發時還原 Host；SDK 改 `requestChecksumCalculation: WHEN_REQUIRED`
+- [x] 成績簿：每次儲存＝新增一筆並取平均，故輸入框不再預填；可列出／刪除單筆（GET entries、DELETE grade-entries/:id）；學生查成績原本拿到班上第一位的列，已修；學生端顯示班級成績；CSV 防公式注入
+- [x] 公告通知給全文；註冊邀請碼自動補連字號；手機版首頁與批改頁調整
+- 未測：真的 iPhone（HEIC 轉檔、Safari 開新分頁）、真人手寫字辨識
+
+# 2026-12-17 icon 與推送前整理
+- [x] 新 icon：DESIGN.md 的 12 瓣扇貝徽章＋字母 E，中間一橫換成批改的勾。原始檔 `frontend/public/icons/icon.svg`（一般）與 `icon-maskable.svg`（滿版），PNG 用 `rsvg-convert` 由這兩個檔產生
+- [x] backend `npm audit --omit=dev` 0 漏洞（audit fix＋override `effect`，Prisma 6 CLI 依賴鏈）
+- [x] e2e 不穩定：supertest 每次請求開隨機埠，會撞到本機只綁 127.0.0.1 的程式（曾把 403 誤看成 200）；改為固定監聽 127.0.0.1，逾時 5s→30s，連跑 15 輪全過

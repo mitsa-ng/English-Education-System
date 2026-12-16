@@ -36,8 +36,24 @@ class OllamaUnavailable(Exception):
     pass
 
 
-def build_nlp_engine(language: str, model: Optional[str] = None):
+def _uses_custom_provider(llm_config: Optional[Dict[str, Any]]) -> bool:
+    if not llm_config:
+        return False
+    provider = str(llm_config.get("provider") or "ollama").strip().lower()
+    return provider != "ollama" or bool(str(llm_config.get("baseUrl") or "").strip())
+
+
+def build_nlp_engine(
+    language: str,
+    model: Optional[str] = None,
+    llm_config: Optional[Dict[str, Any]] = None,
+):
     """延遲建立真引擎（測試以 monkeypatch 取代本函式）。"""
+    if _uses_custom_provider(llm_config):
+        from .llm_providers import ExternalLLMEngine
+
+        return ExternalLLMEngine(language=language, llm_config=llm_config, model=model)
+
     from .nlp_engine import NLPEngine
 
     return NLPEngine(
@@ -118,13 +134,20 @@ def analyze_text(
     language: str,
     model: Optional[str] = None,
     engine: Optional[Any] = None,
+    llm_config: Optional[Dict[str, Any]] = None,
 ) -> AnalyzeResponse:
     check_language(language)
-    nlp = engine if engine is not None else build_nlp_engine(language, model)
+    nlp = engine if engine is not None else (
+        build_nlp_engine(language, model, llm_config) if llm_config else build_nlp_engine(language, model)
+    )
+    from .llm_providers import ProviderRequestError, describe_request_error
+
     try:
         raw = nlp.analyse_text(text)
-    except requests.RequestException as exc:  # Ollama 連不上
+    except ProviderRequestError as exc:
         raise OllamaUnavailable(str(exc)) from exc
+    except requests.RequestException as exc:
+        raise OllamaUnavailable(describe_request_error(exc)) from exc
     errors = shape_errors(raw, text)
     return AnalyzeResponse(
         engineVersion=ENGINE_VERSION,
@@ -165,6 +188,7 @@ def analyze_file(
     spell_correct: bool,
     annotate: bool,
     engine: Optional[Any] = None,
+    llm_config: Optional[Dict[str, Any]] = None,
 ) -> AnalyzeFileResponse:
     check_language(language)
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
@@ -174,7 +198,9 @@ def analyze_file(
         raise ValueError(f"unsupported extension: {ext}")
 
     ocr = build_ocr_engine(language, spell_correct)
-    nlp = engine if engine is not None else build_nlp_engine(language)
+    nlp = engine if engine is not None else (
+        build_nlp_engine(language, None, llm_config) if llm_config else build_nlp_engine(language)
+    )
 
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
         tmp.write(data)
@@ -188,10 +214,14 @@ def analyze_file(
         from .nlp_engine import NLPEngine
 
         extracted_text = NLPEngine._words_to_text(ocr_words, language)
+        from .llm_providers import ProviderRequestError, describe_request_error
+
         try:
             raw = nlp.analyse(ocr_words)
-        except requests.RequestException as exc:
+        except ProviderRequestError as exc:
             raise OllamaUnavailable(str(exc)) from exc
+        except requests.RequestException as exc:
+            raise OllamaUnavailable(describe_request_error(exc)) from exc
         errors = shape_errors(raw, extracted_text)
 
         annotated_b64: Optional[str] = None

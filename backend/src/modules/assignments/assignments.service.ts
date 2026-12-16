@@ -9,6 +9,13 @@ import type { CreateAssignmentDto } from './dto/create-assignment.dto';
 import type { ListAssignmentsQueryDto } from './dto/list-assignments-query.dto';
 import type { UpdateAssignmentDto } from './dto/update-assignment.dto';
 
+/** 題目拿掉標準答案，任何回給學生的題目都要經過這裡。 */
+export function withoutAnswers(questions: Prisma.JsonValue): Record<string, unknown>[] | null {
+  return Array.isArray(questions)
+    ? (questions as Record<string, unknown>[]).map(({ answer: _answer, ...q }) => q)
+    : null;
+}
+
 type AssignmentStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED';
 
 /** 狀態機（data-model.md §3.1）：DRAFT→PUBLISHED→CLOSED，CLOSED 可重開為 PUBLISHED。 */
@@ -52,7 +59,7 @@ export class AssignmentsService {
       if (enrolled?.status !== 'ACTIVE') {
         throw AppException.forbidden('未加入此班級', { classId });
       }
-      where.status = query.status === 'PUBLISHED' || !query.status ? 'PUBLISHED' : query.status;
+      where.status = query.status === 'CLOSED' ? 'CLOSED' : 'PUBLISHED'; // 草稿永遠不給學生
     } else {
       if (user.role === 'TEACHER' && klass.teacherId !== user.userId) {
         throw AppException.forbidden('無權存取此班級', { classId });
@@ -73,8 +80,21 @@ export class AssignmentsService {
       this.prisma.assignment.count({ where }),
     ]);
 
+    const pending =
+      user.role === 'STUDENT'
+        ? []
+        : await this.prisma.submission.groupBy({
+            by: ['assignmentId'],
+            where: { assignmentId: { in: rows.map((r) => r.id) }, status: 'SUBMITTED' },
+            _count: { _all: true },
+          });
+    const pendingById = new Map(pending.map((p) => [p.assignmentId, p._count._all]));
+
     return buildPageResult(
-      rows.map((row) => this.toDto(row, user.role)),
+      rows.map((row) => ({
+        ...this.toDto(row, user.role),
+        ...(user.role === 'STUDENT' ? {} : { pendingGradingCount: pendingById.get(row.id) ?? 0 }),
+      })),
       query.page,
       query.limit,
       total,
@@ -94,6 +114,7 @@ export class AssignmentsService {
         title: dto.title,
         description: dto.description,
         type: dto.type,
+        questions: dto.questions ? (dto.questions as unknown as Prisma.InputJsonValue) : undefined,
         dueAt: dto.dueAt ? new Date(dto.dueAt) : null,
         status: dto.publishNow ? 'PUBLISHED' : 'DRAFT',
         publishedAt: dto.publishNow ? new Date() : null,
@@ -134,6 +155,7 @@ export class AssignmentsService {
     const data: Prisma.AssignmentUncheckedUpdateInput = {};
     if (dto.title !== undefined) data.title = dto.title;
     if (dto.description !== undefined) data.description = dto.description;
+    if (dto.questions !== undefined) data.questions = dto.questions as unknown as Prisma.InputJsonValue;
     if (dto.dueAt !== undefined) {
       data.dueAt = dto.dueAt === null ? null : new Date(dto.dueAt);
     }
@@ -224,6 +246,12 @@ export class AssignmentsService {
       title: row.title,
       description: row.description,
       type: row.type,
+      // 學生端拿掉標準答案，避免作答前看到
+      questions: Array.isArray(row.questions)
+        ? viewerRole === 'STUDENT'
+          ? withoutAnswers(row.questions)
+          : row.questions
+        : null,
       status: row.status,
       dueAt: row.dueAt?.toISOString() ?? null,
       publishedAt: row.publishedAt?.toISOString() ?? null,

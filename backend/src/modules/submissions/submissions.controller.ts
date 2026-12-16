@@ -34,6 +34,14 @@ export class SubmissionsController {
     return this.submissions.submit(user, assignmentId, dto);
   }
 
+  // 必須放在 submissions/:submissionId 之前，否則 mine 會被當成 id
+  @Get('submissions/mine')
+  @Roles('STUDENT')
+  @ApiOperation({ summary: '學生自己的所有提交（含作業與班級名稱）' })
+  async listMine(@CurrentUser() user: AuthenticatedUser) {
+    return this.submissions.listMine(user);
+  }
+
   @Get('submissions/:submissionId')
   @ApiOperation({ summary: '取得提交詳情' })
   async get(@CurrentUser() user: AuthenticatedUser, @Param('submissionId') submissionId: string) {

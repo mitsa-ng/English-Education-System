@@ -8,14 +8,16 @@ import {
   type EngineHealth,
   type FileAnalysisInput,
   type FileAnalysisOutput,
+  type LlmConfigPayload,
+  type QuestionAssistInput,
+  type QuestionAssistOutput,
+  type TestConnectionResult,
   type TextAnalysisInput,
 } from './analysis-engine.interface';
 
-/** 契約逾時（docs/analysis-service.md §2.4）：文字 120s、檔案 300s。 */
-const TEXT_TIMEOUT_MS = 120_000;
+/** 契約逾時（docs/analysis-service.md §2.4）：文字與題目 270s、檔案 300s（大型免費模型常要一兩分鐘以上）。 */
+const TEXT_TIMEOUT_MS = 270_000;
 const FILE_TIMEOUT_MS = 300_000;
-const RETRY_DELAY_MS = 10_000;
-const RETRYABLE_STATUS = new Set([500, 503, 504]);
 
 interface SidecarErrorBody {
   error?: { code?: string; message?: string };
@@ -33,8 +35,8 @@ export class AnalyzerHttpError extends Error {
 }
 
 /**
- * sidecar 唯一呼叫者：timeout、503/504/500 重試一次（間隔 10s）、
- * 4xx 不重試（直接視為任務失敗）。
+ * sidecar 唯一呼叫者：timeout 與錯誤轉換。
+ * AI 供應商短暫忙碌的重試在 sidecar 內做（只重送失敗的那一段）。
  */
 @Injectable()
 export class AnalyzerHttpClient implements AnalysisEngine {
@@ -55,53 +57,57 @@ export class AnalyzerHttpClient implements AnalysisEngine {
     return { ollama: body.ollama, model: body.model };
   }
 
-  async analyzeText(input: TextAnalysisInput): Promise<AnalysisOutput> {
-    return this.withRetry(async () => {
-      const body = await this.request<Record<string, unknown>>(`/internal/analyze`, TEXT_TIMEOUT_MS, {
-        method: 'POST',
-        json: { text: input.text, language: input.language },
-      });
-      return this.mapAnalysisOutput(body);
+  async testConnection(llmConfig: LlmConfigPayload): Promise<TestConnectionResult> {
+    return this.request<TestConnectionResult>(`/internal/test-connection`, 20_000, {
+      method: 'POST',
+      json: { llmConfig },
     });
+  }
+
+  async assistQuestions(input: QuestionAssistInput): Promise<QuestionAssistOutput> {
+    return this.request<QuestionAssistOutput>(`/internal/assist`, TEXT_TIMEOUT_MS, {
+      method: 'POST',
+      json: input,
+    });
+  }
+
+  async analyzeText(input: TextAnalysisInput): Promise<AnalysisOutput> {
+    const payload: Record<string, unknown> = { text: input.text, language: input.language };
+    if (input.llmConfig) {
+      payload.llmConfig = input.llmConfig;
+    }
+    const body = await this.request<Record<string, unknown>>(`/internal/analyze`, TEXT_TIMEOUT_MS, {
+      method: 'POST',
+      json: payload,
+    });
+    return this.mapAnalysisOutput(body);
   }
 
   async analyzeFile(input: FileAnalysisInput): Promise<FileAnalysisOutput> {
-    return this.withRetry(async () => {
-      const form = new FormData();
-      form.append(
-        'file',
-        new Blob([input.data as BlobPart], { type: input.mimeType }),
-        input.filename,
-      );
-      form.append('language', input.language);
-      const body = await this.request<Record<string, unknown>>(
-        `/internal/analyze-file`,
-        FILE_TIMEOUT_MS,
-        { method: 'POST', body: form },
-      );
-      return {
-        ...this.mapAnalysisOutput(body),
-        extractedText: String(body.extractedText ?? ''),
-        annotatedPdfBase64:
-          typeof body.annotatedPdfBase64 === 'string' ? body.annotatedPdfBase64 : null,
-      };
-    });
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([input.data as BlobPart], { type: input.mimeType }),
+      input.filename,
+    );
+    form.append('language', input.language);
+    if (input.llmConfig) {
+      form.append('llmConfig', JSON.stringify(input.llmConfig));
+    }
+    const body = await this.request<Record<string, unknown>>(
+      `/internal/analyze-file`,
+      FILE_TIMEOUT_MS,
+      { method: 'POST', body: form },
+    );
+    return {
+      ...this.mapAnalysisOutput(body),
+      extractedText: String(body.extractedText ?? ''),
+      annotatedPdfBase64:
+        typeof body.annotatedPdfBase64 === 'string' ? body.annotatedPdfBase64 : null,
+    };
   }
 
   // ── 內部 ────────────────────────────────────────────────────────────────
-
-  private async withRetry<T>(operation: () => Promise<T>): Promise<T> {
-    try {
-      return await operation();
-    } catch (error) {
-      if (error instanceof AnalyzerHttpError && RETRYABLE_STATUS.has(error.status)) {
-        this.logger.warn(`sidecar ${error.status}（${error.code}），10 秒後重試一次`);
-        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-        return operation();
-      }
-      throw error;
-    }
-  }
 
   private async request<T>(
     path: string,
@@ -138,7 +144,7 @@ export class AnalyzerHttpClient implements AnalysisEngine {
         throw new AnalyzerHttpError(
           response.status,
           errorBody.error?.code ?? 'ANALYSIS_FAILED',
-          errorBody.error?.message ?? `sidecar ${response.status}`,
+          errorBody.error?.message ?? 'AI 分析時發生問題，請稍後再試。',
         );
       }
       return (await response.json()) as T;
@@ -150,11 +156,11 @@ export class AnalyzerHttpClient implements AnalysisEngine {
         throw error;
       }
       if (error instanceof Error && error.name === 'AbortError') {
-        throw new AnalysisEngineUnavailableError(`sidecar timeout（>${timeoutMs / 1000}s）`);
+        this.logger.warn(`sidecar timeout（>${timeoutMs / 1000}s）${path}`);
+        throw new AnalysisEngineUnavailableError('AI 分析花太久時間，已先停止。請稍後再試，或到「AI 設定」換一個較快的模型。');
       }
-      throw new AnalysisEngineUnavailableError(
-        `sidecar 無法連線：${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.warn(`sidecar 無法連線：${error instanceof Error ? error.message : String(error)}`);
+      throw new AnalysisEngineUnavailableError('AI 分析服務暫時無法使用，請稍後再試。');
     } finally {
       clearTimeout(timer);
     }

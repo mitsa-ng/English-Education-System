@@ -29,7 +29,7 @@ export class FilesService {
   async createUpload(user: AuthenticatedUser, dto: UploadRequestDto) {
     const ext = dto.filename.split('.').pop()?.toLowerCase() ?? '';
     if (!ALLOWED_EXTENSIONS.has(ext)) {
-      throw AppException.badRequest(ErrorCode.ATTACHMENT_REJECTED, '不支援的檔案類型', {
+      throw AppException.badRequest(ErrorCode.ATTACHMENT_REJECTED, '不支援這種檔案，請改用 PDF、DOCX、TXT 或 JPG、PNG 圖片。', {
         allowedExtensions: [...ALLOWED_EXTENSIONS],
       });
     }

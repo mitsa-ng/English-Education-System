@@ -74,7 +74,7 @@ export class AnnouncementsService {
       enrollments.map((e) => e.student.user.id),
       'ANNOUNCEMENT_NEW',
       `新公告：${dto.title}`,
-      dto.body.slice(0, 200),
+      dto.body, // 學生只在通知中心看得到公告，要給全文
       { announcementId: created.id, classId },
     );
     for (const enrollment of enrollments) {

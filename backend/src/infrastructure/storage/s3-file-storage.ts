@@ -18,9 +18,11 @@ export class S3FileStorage implements FileStorage, OnModuleInit {
   private readonly logger = new Logger(S3FileStorage.name);
   private readonly client: S3Client;
   private readonly bucket: string;
+  private readonly publicUrl: string | undefined;
 
   constructor(config: ConfigService) {
     this.bucket = config.get<string>('MINIO_BUCKET') ?? 'ees-attachments';
+    this.publicUrl = config.get<string>('MINIO_PUBLIC_URL');
     this.client = new S3Client({
       endpoint: config.get<string>('MINIO_ENDPOINT') ?? 'http://localhost:9000',
       region: config.get<string>('MINIO_REGION') ?? 'us-east-1',
@@ -29,6 +31,8 @@ export class S3FileStorage implements FileStorage, OnModuleInit {
         secretAccessKey: config.get<string>('MINIO_SECRET_KEY') ?? 'minioadmin',
       },
       forcePathStyle: true, // MinIO 必需
+      // 否則 SDK 會替「空內容」算 checksum 簽進上傳網址，真正上傳時就對不上
+      requestChecksumCalculation: 'WHEN_REQUIRED',
     });
   }
 
@@ -60,7 +64,7 @@ export class S3FileStorage implements FileStorage, OnModuleInit {
       new PutObjectCommand({ Bucket: this.bucket, Key: key }),
       { expiresIn: expiresInSec },
     );
-    return { url, expiresAt: new Date(Date.now() + expiresInSec * 1000) };
+    return { url: this.toPublicUrl(url), expiresAt: new Date(Date.now() + expiresInSec * 1000) };
   }
 
   async presignGet(key: string, expiresInSec: number): Promise<PresignedUrl> {
@@ -69,7 +73,14 @@ export class S3FileStorage implements FileStorage, OnModuleInit {
       new GetObjectCommand({ Bucket: this.bucket, Key: key }),
       { expiresIn: expiresInSec },
     );
-    return { url, expiresAt: new Date(Date.now() + expiresInSec * 1000) };
+    return { url: this.toPublicUrl(url), expiresAt: new Date(Date.now() + expiresInSec * 1000) };
+  }
+
+  /** 內部主機名（minio:9000）瀏覽器連不到，換成對外位址；反向代理需把 Host 還原成內部位址，簽章才會對。 */
+  private toPublicUrl(url: string): string {
+    if (!this.publicUrl) return url;
+    const { pathname, search } = new URL(url);
+    return `${this.publicUrl.replace(/\/+$/, '')}${pathname}${search}`;
   }
 
   async getObject(key: string): Promise<Uint8Array> {

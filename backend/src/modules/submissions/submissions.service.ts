@@ -5,6 +5,7 @@ import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { buildPageResult, toSkipTake, type PageResult } from '../../common/types/pagination';
+import { withoutAnswers } from '../assignments/assignments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { GradeSubmissionDto } from './dto/grade-submission.dto';
 import type { ListSubmissionsQueryDto } from './dto/list-submissions-query.dto';
@@ -54,8 +55,12 @@ export class SubmissionsService {
       throw this.notAcceptable('已評分的提交不可再修改', {});
     }
     const keepsAttachments = (existing?.attachments.length ?? 0) > 0 && dto.newAttachmentIds === undefined;
-    const hasNew = Boolean(dto.content) || (dto.newAttachmentIds?.length ?? 0) > 0;
-    if (!hasNew && !keepsAttachments && !existing?.content) {
+    const answers = dto.answers === undefined ? undefined : this.cleanAnswers(dto.answers);
+    const hasNew =
+      Boolean(dto.content) ||
+      (dto.newAttachmentIds?.length ?? 0) > 0 ||
+      Object.keys(answers ?? {}).length > 0;
+    if (!hasNew && !keepsAttachments && !existing?.content && !existing?.answers) {
       throw AppException.badRequest(
         ErrorCode.COMMON_VALIDATION_FAILED,
         '提交內容不可為空（content 或附件至少一項）',
@@ -65,6 +70,7 @@ export class SubmissionsService {
     const submission = await this.prisma.$transaction(async (tx) => {
       const data: Prisma.SubmissionUncheckedUpdateInput = { submittedAt: new Date() };
       if (dto.content !== undefined) data.content = dto.content;
+      if (answers !== undefined) data.answers = answers;
 
       const row = await tx.submission.upsert({
         where: { assignmentId_studentId: { assignmentId, studentId: student.id } },
@@ -72,6 +78,7 @@ export class SubmissionsService {
           assignmentId,
           studentId: student.id,
           content: dto.content,
+          answers,
           submittedAt: new Date(),
         },
         update: data,
@@ -107,7 +114,7 @@ export class SubmissionsService {
       });
     });
 
-    return this.toDetail(submission);
+    return this.toDetail(submission, user.role);
   }
 
   /** 教師視角全班提交狀況：未提交者合成 PENDING。 */
@@ -166,6 +173,24 @@ export class SubmissionsService {
     return buildPageResult(paged, query.page, query.limit, total);
   }
 
+  async listMine(user: AuthenticatedUser): Promise<{ data: Record<string, unknown>[] }> {
+    // shortcut: 上限 200 筆不分頁，單一學生超過時再加分頁
+    const rows = await this.prisma.submission.findMany({
+      where: { student: { userId: user.userId } },
+      include: { ...submissionInclude, assignment: { include: { class: true } } },
+      orderBy: { submittedAt: 'desc' },
+      take: 200,
+    });
+    return {
+      data: rows.map((row) => ({
+        ...this.toDetail(row, user.role),
+        assignmentTitle: row.assignment.title,
+        className: row.assignment.class.name,
+        questions: withoutAnswers(row.assignment.questions),
+      })),
+    };
+  }
+
   async get(user: AuthenticatedUser, submissionId: string): Promise<Record<string, unknown>> {
     const submission = await this.prisma.submission.findUnique({
       where: { id: submissionId },
@@ -180,7 +205,7 @@ export class SubmissionsService {
     if (user.role === 'TEACHER' && submission.assignment.class.teacherId !== user.userId) {
       throw AppException.forbidden('無權存取此提交', { submissionId });
     }
-    return this.toDetail(submission);
+    return this.toDetail(submission, user.role);
   }
 
   /** 教師／助教評分與發還。RETURNED 後鎖定。 */
@@ -234,7 +259,7 @@ export class SubmissionsService {
         { submissionId, assignmentId: submission.assignmentId },
       );
     }
-    return this.toDetail(updated);
+    return this.toDetail(updated, user.role);
   }
 
   // ── 內部 ────────────────────────────────────────────────────────────────
@@ -261,18 +286,32 @@ export class SubmissionsService {
     return student;
   }
 
-  private toDetail(row: SubmissionWithRelations): Record<string, unknown> {
+  /** 只收字串答案、去空白、上限 50 題 × 2000 字，其餘丟棄。 */
+  private cleanAnswers(raw: Record<string, unknown>): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(raw).slice(0, 50)) {
+      if (typeof value === 'string' && value.trim() && key.length <= 40) {
+        out[key] = value.trim().slice(0, 2000);
+      }
+    }
+    return out;
+  }
+
+  private toDetail(row: SubmissionWithRelations, viewerRole: string): Record<string, unknown> {
     const latest = row.analysisResults[0];
+    // 老師暫存的分數與評語，發還後學生才看得到
+    const gradeVisible = viewerRole !== 'STUDENT' || row.status === 'RETURNED';
     return {
       id: row.id,
       assignmentId: row.assignmentId,
       studentId: row.studentId,
       content: row.content,
+      answers: row.answers ?? null,
       status: row.status,
       submittedAt: row.submittedAt,
-      gradedAt: row.gradedAt?.toISOString() ?? null,
-      grade: row.grade === null ? null : Number(row.grade),
-      feedback: row.feedback,
+      gradedAt: gradeVisible ? (row.gradedAt?.toISOString() ?? null) : null,
+      grade: gradeVisible && row.grade !== null ? Number(row.grade) : null,
+      feedback: gradeVisible ? row.feedback : null,
       attachments: row.attachments.map((a) => ({
         id: a.id,
         filename: a.filename,

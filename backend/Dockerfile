@@ -16,14 +16,14 @@ FROM node:26-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
-# 僅帶生產依賴
+# 僅帶生產依賴，並保留 pinned prisma CLI 避免每次啟動重下載
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev && npm install --no-save prisma@6.19.3
 
 COPY prisma ./prisma
-RUN npx prisma generate
+RUN ./node_modules/.bin/prisma generate
 
 COPY --from=build /app/dist ./dist
 
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/main.js"]

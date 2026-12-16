@@ -16,7 +16,7 @@ modules/analysis（NestJS）              analyzer sidecar（FastAPI）
 ```
 
 - sidecar **不對外曝露**：只在 docker internal network 監聽（預設 `http://analyzer:8000`），所有 `/internal/*` 端點要求 header `X-Internal-Token: <ANALYZER_INTERNAL_TOKEN>`。
-- sidecar **無狀態**：不存任何業務資料；失敗重試、狀態機、歷史紀錄全在 backend（`separate decision from actions`）。
+- sidecar **無狀態**：不存任何業務資料；狀態機、歷史紀錄全在 backend（`separate decision from actions`）。
 - 檔案不經 backend 中轉：backend 先從 MinIO 取得物件串流，直接以 multipart 轉送 sidecar；回傳的標註 PDF 由 backend 寫回 MinIO 並記 `annotatedPdfKey`。
 
 ## 2. 端點定義
@@ -134,11 +134,11 @@ modules/analysis（NestJS）              analyzer sidecar（FastAPI）
 | 400 | `ANALYZER_FILE_TOO_LARGE` | 檔案超限 | FAILED（`ANALYSIS_FILE_TOO_LARGE`），不重試 |
 | 415 | `ANALYZER_UNSUPPORTED_MEDIA_TYPE` | 副檔名/格式不支援 | FAILED（同碼），不重試 |
 | 422 | `ANALYZER_OCR_NO_TEXT` | OCR 抽不出任何文字（空白頁/解析度過低） | FAILED（`ANALYSIS_OCR_FAILED`），不重試，訊息提示掃描品質 |
-| 503 | `ANALYZER_OLLAMA_UNAVAILABLE` | Ollama 連不上 | 重試 1 次（間隔 10s）→ 仍失敗則 FAILED（`ANALYSIS_ENGINE_UNAVAILABLE`） |
-| 504 | `ANALYZER_TIMEOUT` | 超過 backend 客戶端 timeout（文字 120s / 檔案 300s） | 同上重試策略 |
-| 500 | `ANALYZER_INTERNAL_ERROR` | sidecar 例外 | 重試 1 次 → FAILED（`ANALYSIS_FAILED`），sidecar log 附 stack |
+| 503 | `ANALYZER_OLLAMA_UNAVAILABLE` | AI 服務連不上或拒絕；供應商回 429/5xx 時 sidecar 已先等 8 秒重試一次 | FAILED（`ANALYSIS_ENGINE_UNAVAILABLE`），message 為給使用者看的說明 |
+| 504 | `ANALYZER_TIMEOUT` | 超過 backend 客戶端 timeout（文字 270s / 檔案 300s） | FAILED（`ANALYSIS_ENGINE_UNAVAILABLE`），不重試 |
+| 500 | `ANALYZER_INTERNAL_ERROR` | sidecar 例外 | FAILED（`ANALYSIS_ENGINE_UNAVAILABLE`），sidecar log 附 stack |
 
-重試策略是 backend 決策層職責（`modules/analysis`），上表為定稿值，實作時以 config 可調。
+重試在 sidecar 的 `_call_provider_chat`：只重送失敗的那一段，金鑰／模型錯誤與逾時不重試。backend 重啟時，未完成的分析會標為 FAILED，請使用者重新執行。
 
 ## 3. Sidecar 實作規格（M4）
 

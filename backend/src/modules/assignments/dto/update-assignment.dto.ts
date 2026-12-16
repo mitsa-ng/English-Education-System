@@ -1,5 +1,17 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+import { QuestionDto } from './question.dto';
 
 export class UpdateAssignmentDto {
   @ApiPropertyOptional()
@@ -14,6 +26,14 @@ export class UpdateAssignmentDto {
   @IsString()
   @MaxLength(20000)
   description?: string;
+
+  @ApiPropertyOptional({ type: [QuestionDto], maxItems: 50 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => QuestionDto)
+  questions?: QuestionDto[];
 
   @ApiPropertyOptional({ format: 'date-time', nullable: true, description: 'null 清除截止時間' })
   @IsOptional()

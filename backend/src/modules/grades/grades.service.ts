@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { NotificationType } from '@prisma/client';
+import type { GradeEntry, NotificationType } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.module';
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
@@ -121,7 +121,22 @@ export class GradesService {
 
   // ── 分項成績登打 ─────────────────────────────────────────────────────────
 
-  async createEntries(user: AuthenticatedUser, categoryId: string, dto: CreateGradeEntriesDto) {
+  async listEntries(user: AuthenticatedUser, categoryId: string) {
+    await this.loadRecordableCategory(user, categoryId);
+    const rows = await this.prisma.gradeEntry.findMany({ where: { categoryId }, orderBy: { recordedAt: 'asc' } });
+    return { data: rows.map((row) => this.toEntryDto(row)) };
+  }
+
+  async deleteEntry(user: AuthenticatedUser, entryId: string): Promise<void> {
+    const entry = await this.prisma.gradeEntry.findUnique({ where: { id: entryId } });
+    if (!entry) {
+      throw AppException.notFound(ErrorCode.GRADE_CATEGORY_NOT_FOUND, '找不到這筆成績，可能已經刪除', { entryId });
+    }
+    await this.loadRecordableCategory(user, entry.categoryId);
+    await this.prisma.gradeEntry.delete({ where: { id: entryId } });
+  }
+
+  private async loadRecordableCategory(user: AuthenticatedUser, categoryId: string) {
     const category = await this.prisma.gradeCategory.findUnique({
       where: { id: categoryId },
       include: { class: true },
@@ -133,6 +148,22 @@ export class GradesService {
     if (user.role === 'STUDENT' || (user.role === 'TEACHER' && category.class.teacherId !== user.userId)) {
       throw AppException.forbidden('無權登打此類別成績', { categoryId });
     }
+    return category;
+  }
+
+  private toEntryDto(row: GradeEntry) {
+    return {
+      id: row.id,
+      categoryId: row.categoryId,
+      studentId: row.studentId,
+      score: Number(row.score),
+      note: row.note,
+      recordedAt: row.recordedAt,
+    };
+  }
+
+  async createEntries(user: AuthenticatedUser, categoryId: string, dto: CreateGradeEntriesDto) {
+    const category = await this.loadRecordableCategory(user, categoryId);
 
     // 學生必須是該班 ACTIVE 成員
     const enrolled = await this.prisma.classEnrollment.findMany({
@@ -150,27 +181,21 @@ export class GradesService {
       }
     }
 
-    const created = [];
-    for (const entry of dto.entries) {
-      const row = await this.prisma.gradeEntry.create({
-        data: {
-          categoryId,
-          studentId: entry.studentId,
-          score: entry.score,
-          note: entry.note,
-          recordedByUserId: user.userId,
-        },
-      });
-      created.push({
-        id: row.id,
-        categoryId: row.categoryId,
-        studentId: row.studentId,
-        score: Number(row.score),
-        note: row.note,
-        recordedAt: row.recordedAt,
-      });
-    }
-    return { data: created };
+    // 全部成功或全部不寫，避免中途失敗後老師重按造成重複
+    const created = await this.prisma.$transaction(
+      dto.entries.map((entry) =>
+        this.prisma.gradeEntry.create({
+          data: {
+            categoryId,
+            studentId: entry.studentId,
+            score: entry.score,
+            note: entry.note,
+            recordedByUserId: user.userId,
+          },
+        }),
+      ),
+    );
+    return { data: created.map((row) => this.toEntryDto(row)) };
   }
 
   // ── 總表 / 匯出 / 計算 ──────────────────────────────────────────────────
@@ -250,7 +275,7 @@ export class GradesService {
           : { category: { classId } },
       }),
       this.prisma.classEnrollment.findMany({
-        where: { classId, status: 'ACTIVE' },
+        where: { classId, status: 'ACTIVE', ...(onlyStudentId ? { studentId: onlyStudentId } : {}) },
         include: { student: { include: { user: { select: { name: true } } } } },
         orderBy: { enrolledAt: 'asc' },
       }),

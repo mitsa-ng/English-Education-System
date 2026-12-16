@@ -39,6 +39,14 @@ enum EnrollmentStatus {
 enum AssignmentType {
   ESSAY
   GENERAL
+  /// 選擇題（有標準答案，可自動比對）
+  MULTIPLE_CHOICE
+  /// 語意題（字詞/句意理解，接受同義改寫）
+  SEMANTIC
+  /// 語用題（情境中的得體回應、說話者意圖）
+  PRAGMATIC
+  /// 長篇閱讀素養題（文章放 description）
+  READING
 }
 
 /// 作業狀態：DRAFT → PUBLISHED → CLOSED。CLOSED 後學生不可再提交。
@@ -97,8 +105,9 @@ model User {
   uploadedAttachments Attachment[]     @relation("UploadedAttachments")
   notifications       Notification[]
   analysisResults     AnalysisResult[]
-  gradeEntries        GradeEntry[]     @relation("GradeRecorder")
+  gradeEntries        GradeEntry[]      @relation("GradeRecorder")
   announcements       Announcement[]
+  aiProviderConfig    AiProviderConfig?
 
   @@index([role])
 }
@@ -191,6 +200,8 @@ model Assignment {
   title       String
   description String?
   type        AssignmentType   @default(GENERAL)
+  /// 題目清單 [{ id, prompt, options?, answer?, points? }]；answer 為選擇題代號或參考答案，學生端不回傳。
+  questions   Json?
   status      AssignmentStatus @default(DRAFT)
   dueAt       DateTime?
   publishedAt DateTime?
@@ -233,6 +244,8 @@ model Submission {
   studentId    String
   /// 學生提交的文字內容（文字作業或作文本文）。
   content      String?
+  /// 題目作答 { [questionId]: string }（選擇題存選項代號 A/B/C…）。
+  answers      Json?
   status       SubmissionStatus @default(SUBMITTED)
   submittedAt  DateTime         @default(now())
   gradedAt     DateTime?
@@ -346,4 +359,24 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+}
+
+/// 使用者自訂 AI 供應商連線設定（API 金鑰以 AES-256-GCM 加密儲存，永不回傳明文）。
+model AiProviderConfig {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  provider       String    @default("ollama")
+  displayName    String?
+  baseUrl        String?
+  apiKeyEnc      String?
+  apiKeyHint     String?
+  model          String?
+  authMethod     String    @default("api_key")
+  isEnabled      Boolean   @default(true)
+  lastTestedAt   DateTime?
+  lastTestStatus String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

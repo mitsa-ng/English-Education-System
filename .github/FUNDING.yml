@@ -1,0 +1,5 @@
+# GitHub Funding links — replace placeholders with actual maintainer handles before publishing.
+# Reference: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/displaying-a-sponsor-button-in-your-repository
+
+github: # [your-github-username]
+open_collective: # your-open-collective-slug

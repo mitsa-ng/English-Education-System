@@ -1,6 +1,8 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, type AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { ImportAnalysisDto } from './dto/import-analysis.dto';
 import { TriggerAnalysisDto } from './dto/trigger-analysis.dto';
 import { AnalysisService } from './analysis.service';
 
@@ -18,6 +20,18 @@ export class AnalysisController {
     @Body() dto: TriggerAnalysisDto,
   ) {
     return this.analysis.trigger(user, submissionId, dto);
+  }
+
+  @Post('submissions/:submissionId/analysis/import')
+  @Roles('TEACHER', 'ASSISTANT')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: '匯入 ChatGPT / Claude 網頁訂閱批改結果（0 元 API 費）' })
+  async importResult(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('submissionId') submissionId: string,
+    @Body() dto: ImportAnalysisDto,
+  ) {
+    return this.analysis.importResult(user, submissionId, dto);
   }
 
   @Get('submissions/:submissionId/analysis')

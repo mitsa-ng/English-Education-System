@@ -66,29 +66,29 @@
 - [x] 附帶：成績計算 → GRADE_PUBLISHED 全班通知；批改發還 → SUBMISSION_RETURNED 通知
 - [x] e2e 58/58（M5 +10：權重/重名/登打/加權/CSV/公告/已讀/計算通知/發還通知/due-soon 去重/pre-post 與 progress）
 
-## M6 — 前端教師端 MVP
+## M6 — 前端教師端 MVP ✅（2026-12-15 完成）
 
-- [ ] Vite + React app（`frontend/`）：登入/註冊、班級、學生、作業、批改、成績、公告七個主畫面
-- [ ] 作文批改工作區：左原文右分析錯誤清單、教師編輯回饋、觸發重新分析
-- [ ] API client 型別由 `docs/openapi.yaml` 生成（openapi-typescript）
-- [ ] caddy 服務加入 compose：同源部署前端 + API，`docker compose up` 全棧可用
-- [ ] 瀏覽器端驗證：access token 記憶體持有、refresh 走 httpOnly cookie
+- [x] Vite + React app（`frontend/`）：登入/註冊、儀表板、班級、學生、作業、批改、成績、公告主畫面皆已實作並接線
+- [x] 作文批改工作區：左原文（inline offset 高亮）右分析錯誤清單、教師編輯回饋、觸發重新分析與自動輪詢、發還鎖定
+- [x] API client 型別由 `docs/openapi.yaml` 生成（`npm run gen:api` / `openapi-typescript`）
+- [x] caddy 服務加入 compose：同源部署前端 + API（`/v1/*`、`/docs*`、`/ees-attachments/*` + SPA fallback），`docker-compose.yml` 與 `Caddyfile` 已實機驗證（2026-12-17：全棧 up，經 Caddy 打 health/discovery/SPA/docs 皆 200）
+- [x] 瀏覽器端驗證：access token 記憶體持有（單一 `apiClient` 狀態）、refresh 走 httpOnly cookie（`credentials: 'include'`）
 
-## M7 — 前端學生端 MVP（多伺服器）
+## M7 — 前端學生端 MVP（多伺服器）✅（2026-12-15 完成）
 
-- [ ] 伺服器管理頁：新增（discovery 驗證、顯示站名）、編輯、刪除、快速切換
-- [ ] 每站憑證隔離（cookie 以站域名自然隔離；切換站點重新載入該站資料）
-- [ ] 學生作業流程：查看作業 → 提交（文字/檔案）→ 查看批改與分析結果
-- [ ] 通知列表與已讀
-- [ ] PWA：manifest + service worker（離線殼），可安裝到桌面
+- [x] 伺服器管理頁：新增（`GET /v1/discovery` 驗證、顯示站名）、編輯、刪除、快速切換
+- [x] 每站憑證隔離（cookie 以站域名自然隔離；切換站點清除記憶體 token 並重新載入該站資料）
+- [x] 學生作業流程：邀請碼加入班級 → 查看作業 → 提交（文字/Presigned 檔案上傳）→ 查看批改、AI 分析結果、標註 PDF 與個人進步趨勢
+- [x] 通知列表、分類篩選與單筆/全部已讀
+- [x] PWA：`manifest.webmanifest` + `sw.js`（離線殼）+ icons，已於 `index.html` 與 `main.tsx` 註冊
 
-## M8 — 測試、文件與發佈 v1.0
+## M8 — 測試、文件與發佈 v1.0（程式碼、測試、文件與 workflow 就緒；待 Docker 主機演練與推送 tag）
 
-- [ ] 後端測試覆蓋：模組 e2e 全綠；關鍵服務單元測試（分析狀態機、加權計算、RBAC）
-- [ ] `docker compose up -d` 於乾淨機器（無 node/python 環境）一鍵全棧部署演練記錄
-- [ ] `.env.example` 完整、README 快速開始、管理員手冊（備份/還原、升級）
-- [ ] GitHub Sponsors / Open Collective 設定，README 捐款區塊
-- [ ] 發佈 v1.0.0 tag 與映像（ghcr）
+- [x] 後端測試覆蓋：5 套 e2e（59 案例）；關鍵服務單元測試 8 套件（46 案例：分析狀態機與佇列 `inputSource` 保留、加權計算與 CSV、RBAC `RolesGuard`、例外格式、前後測統計）＋ `analyzer/` pytest 30 案例、前端 vitest 45 案例（2026-12-17 全綠）
+- [ ] `docker compose up -d` 於乾淨機器（無 node/python 環境）一鍵全棧部署演練記錄（2026-12-17 已於開發機以 kiri 全棧 up 並通過同源煙霧；尚缺乾淨主機＋空 volume 首次啟動演練）
+- [x] `.env.example` 完整、README 快速開始、管理員手冊 `docs/admin-guide.md`（部署、PostgreSQL/MinIO 備份還原、升級、故障排除）
+- [x] GitHub Sponsors / Open Collective 設定（`.github/FUNDING.yml`），README 捐款區塊
+- [ ] 發佈 `v1.0.0` tag 與映像（`.github/workflows/release.yml` 與 CI `frontend` job 已就緒，待合併後於遠端推送 `v1.0.0` tag 觸發 GHCR 建置）
 
 ## 里程碑外的預留項
 

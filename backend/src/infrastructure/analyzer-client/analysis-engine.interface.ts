@@ -32,9 +32,35 @@ export interface FileAnalysisOutput extends AnalysisOutput {
   annotatedPdfBase64: string | null;
 }
 
+export type LlmProviderType =
+  | 'chatgpt_oauth'
+  | 'web_subscription'
+  | 'ollama'
+  | 'openai'
+  | 'anthropic'
+  | 'gemini'
+  | 'openrouter'
+  | 'custom';
+
+export interface LlmConfigPayload {
+  provider: LlmProviderType;
+  baseUrl?: string;
+  apiKey?: string;
+  model?: string;
+}
+
+export interface TestConnectionResult {
+  ok: boolean;
+  provider: string;
+  model: string;
+  latencyMs: number;
+  message: string;
+}
+
 export interface TextAnalysisInput {
   text: string;
   language: string;
+  llmConfig?: LlmConfigPayload;
 }
 
 export interface FileAnalysisInput {
@@ -42,6 +68,40 @@ export interface FileAnalysisInput {
   filename: string;
   mimeType: string;
   language: string;
+  llmConfig?: LlmConfigPayload;
+}
+
+export type QuestionAssignmentType = 'MULTIPLE_CHOICE' | 'SEMANTIC' | 'PRAGMATIC' | 'READING';
+
+export interface QuestionAssistInput {
+  assignmentType: QuestionAssignmentType;
+  passage: string;
+  questions: unknown[];
+  answers: Record<string, string>;
+  llmConfig?: LlmConfigPayload;
+}
+
+/** 每題建議（verdict / suggestedPoints 僅供教師參考，不寫入成績）。 */
+export interface QuestionAssistItem {
+  questionId: string;
+  studentAnswer: string;
+  maxPoints: number;
+  verdict: 'correct' | 'partial' | 'incorrect' | 'unanswered' | null;
+  suggestedPoints: number | null;
+  rationale: string;
+  teachingTip: string;
+}
+
+export interface QuestionAssistOutput {
+  items: QuestionAssistItem[];
+  summary: {
+    questionCount: number;
+    answeredCount: number;
+    suggestedTotal: number;
+    maxTotal: number;
+    aiUsed: boolean;
+    note: string | null;
+  };
 }
 
 export interface EngineHealth {
@@ -56,6 +116,8 @@ export interface AnalysisEngine {
   healthCheck(): Promise<EngineHealth>;
   analyzeText(input: TextAnalysisInput): Promise<AnalysisOutput>;
   analyzeFile(input: FileAnalysisInput): Promise<FileAnalysisOutput>;
+  testConnection?(llmConfig: LlmConfigPayload): Promise<TestConnectionResult>;
+  assistQuestions?(input: QuestionAssistInput): Promise<QuestionAssistOutput>;
 }
 
 export class AnalysisEngineUnavailableError extends Error {}

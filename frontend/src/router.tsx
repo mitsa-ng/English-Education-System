@@ -124,7 +124,6 @@ export const router = createBrowserRouter([
       { path: 'assignments', element: <StudentAssignmentsPage /> },
       { path: 'submissions', element: <StudentSubmissionsPage /> },
       { path: 'notifications', element: <StudentNotificationsPage /> },
-      { path: 'ai-settings', element: <AiSettingsPage /> },
     ],
   },
 

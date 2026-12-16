@@ -52,7 +52,7 @@ function extractRawErrorArray(rawOutput: string): unknown[] {
   const candidates: string[] = [];
 
   // 1. 優先提取 ```json ... ``` 或 ``` ... ``` 區塊
-  const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
+  const fenceRegex = /```(?:json)?([\s\S]*?)```/gi;
   let match: RegExpExecArray | null;
   while ((match = fenceRegex.exec(trimmed)) !== null) {
     if (match[1]?.trim()) {

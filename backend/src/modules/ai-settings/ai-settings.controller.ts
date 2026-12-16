@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, type AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { AiSettingsService } from './ai-settings.service';
 import {
   ChatGptOAuthExchangeDto,
@@ -13,6 +14,8 @@ import {
 
 @ApiTags('AI Settings')
 @ApiBearerAuth()
+// Base URL 可指向區網（Ollama、LM Studio），伺服器會代為連線，所以不開放給學生
+@Roles('TEACHER', 'ASSISTANT')
 @Controller('ai-settings')
 export class AiSettingsController {
   constructor(private readonly aiSettings: AiSettingsService) {}

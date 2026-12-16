@@ -219,12 +219,6 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
       path: '/student/servers',
       icon: <Server className="h-5 w-5 shrink-0" aria-hidden="true" />,
     },
-    {
-      id: 'student-ai-settings',
-      label: 'AI 服務設定',
-      path: '/student/ai-settings',
-      icon: <Sparkles className="h-5 w-5 shrink-0" aria-hidden="true" />,
-    },
   ];
 
   const isTeacherRole = user?.role === 'TEACHER' || user?.role === 'ASSISTANT';

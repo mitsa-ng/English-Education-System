@@ -682,7 +682,7 @@ export class AiSettingsService {
       return undefined;
     }
     const rows = await this.prisma.aiProviderConfig.findMany({
-      where: { userId: { in: uniqueIds }, isEnabled: true },
+      where: { userId: { in: uniqueIds }, isEnabled: true, user: { role: { not: 'STUDENT' } } },
     });
     const byUser = new Map(rows.map((r) => [r.userId, r]));
     for (const uid of uniqueIds) {

@@ -84,7 +84,7 @@
 
 ## M8 — 測試、文件與發佈 v1.0（程式碼、測試、文件與 workflow 就緒；待 Docker 主機演練與推送 tag）
 
-- [x] 後端測試覆蓋：5 套 e2e（58 案例）；關鍵服務單元測試 8 套件（46 案例：分析狀態機與佇列 `inputSource` 保留、加權計算與 CSV、RBAC `RolesGuard`、例外格式、前後測統計）＋ `analyzer/` pytest 30 案例、前端 vitest 45 案例（2026-12-17 全綠）
+- [x] 後端測試覆蓋：5 套 e2e（59 案例）；關鍵服務單元測試 8 套件（46 案例：分析狀態機與佇列 `inputSource` 保留、加權計算與 CSV、RBAC `RolesGuard`、例外格式、前後測統計）＋ `analyzer/` pytest 30 案例、前端 vitest 45 案例（2026-12-17 全綠）
 - [ ] `docker compose up -d` 於乾淨機器（無 node/python 環境）一鍵全棧部署演練記錄（2026-12-17 已於開發機以 kiri 全棧 up 並通過同源煙霧；尚缺乾淨主機＋空 volume 首次啟動演練）
 - [x] `.env.example` 完整、README 快速開始、管理員手冊 `docs/admin-guide.md`（部署、PostgreSQL/MinIO 備份還原、升級、故障排除）
 - [x] GitHub Sponsors / Open Collective 設定（`.github/FUNDING.yml`），README 捐款區塊

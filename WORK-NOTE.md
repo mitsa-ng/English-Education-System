@@ -119,3 +119,5 @@
 - [x] 新 icon：DESIGN.md 的 12 瓣扇貝徽章＋字母 E，中間一橫換成批改的勾。原始檔 `frontend/public/icons/icon.svg`（一般）與 `icon-maskable.svg`（滿版），PNG 用 `rsvg-convert` 由這兩個檔產生
 - [x] backend `npm audit --omit=dev` 0 漏洞（audit fix＋override `effect`，Prisma 6 CLI 依賴鏈）
 - [x] e2e 不穩定：supertest 每次請求開隨機埠，會撞到本機只綁 127.0.0.1 的程式（曾把 403 誤看成 200）；改為固定監聽 127.0.0.1，逾時 5s→30s，連跑 15 輪全過
+- [x] AI 設定改為只限教師與助教：Base URL 可填任意位址且由伺服器代為連線（CodeQL request-forgery）。教師仍可填區網位址，CodeQL 會持續提示
+- 待處理：教師帳號開放註冊，對外公開的站要先限制註冊才能算安全（v1.0.0 前）

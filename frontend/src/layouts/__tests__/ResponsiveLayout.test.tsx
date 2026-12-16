@@ -92,7 +92,6 @@ describe('ResponsiveLayout & RouteGuard', () => {
       '/student/submissions',
       '/student/notifications',
       '/student/servers',
-      '/student/ai-settings',
     ];
     for (const path of expectedPaths) {
       expect(document.querySelector(`a[href="${path}"]`)).toBeTruthy();

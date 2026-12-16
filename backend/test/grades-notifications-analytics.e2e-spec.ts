@@ -378,6 +378,18 @@ describe('Grades / Announcements / Analytics e2e (M5)', () => {
     });
   });
 
+  it('AI 設定：學生一律 403，教師可讀', async () => {
+    await request(app.getHttpServer())
+      .post('/v1/ai-settings/models')
+      .set('Authorization', `Bearer ${studentTokenA}`)
+      .send({ provider: 'custom', baseUrl: 'http://127.0.0.1:1' })
+      .expect(403);
+    await request(app.getHttpServer())
+      .get('/v1/ai-settings')
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .expect(200);
+  });
+
   describe('進步趨勢與前後測分析', () => {
     it('progress：分數趨勢有資料、無分析時 errorRateChange=null', async () => {
       // 補齊前後測配對：乙生前測 + 兩人後測

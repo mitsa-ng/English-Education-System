@@ -75,6 +75,17 @@ function makeHarness() {
       findMany: jest.fn(async ({ where: { submissionId } }: { where: { submissionId: string } }) =>
         [...records.values()].filter((r) => r.submissionId === submissionId),
       ),
+      findFirst: jest.fn(
+        async ({ where }: { where: { submissionId: string; status: string; createdAt: { gte: Date } } }) =>
+          [...records.values()]
+            .filter(
+              (r) =>
+                r.submissionId === where.submissionId &&
+                r.status === where.status &&
+                (r.createdAt as Date) >= where.createdAt.gte,
+            )
+            .at(-1) ?? null,
+      ),
       findUnique: jest.fn(async ({ where: { id } }: { where: { id: string } }) => {
         const row = records.get(id);
         if (!row) return null;
@@ -123,10 +134,11 @@ function makeHarness() {
 
   function seedSubmission(
     id: string,
-    opts: { content?: string | null; hasAttachment?: boolean; assignment?: Record<string, unknown>; answers?: unknown } = {},
+    opts: { content?: string | null; hasAttachment?: boolean; assignment?: Record<string, unknown>; answers?: unknown; submittedAt?: Date } = {},
   ) {
     submissions.set(id, {
       id,
+      submittedAt: opts.submittedAt ?? new Date(0),
       answers: opts.answers ?? null,
       content: opts.content ?? 'Sample English essay content.',
       attachments: opts.hasAttachment
@@ -188,39 +200,67 @@ describe('AnalysisService — 題目型作業走依題型輔助', () => {
     expect(JSON.stringify(await service.getLatest(student, 'sub-mc', false))).not.toContain('"verdict"');
   });
 
-  it('長篇問答：另外檢查拼字與文法，選擇題和短答不送；檢查失敗時保留逐題建議', async () => {
+  it('長篇回答：老師按了才檢查拼字與文法，和逐題建議互不覆蓋；失敗時保留逐題建議', async () => {
     const { service, engine, assistQuestions, records, teacher, seedSubmission } = makeHarness();
     const long = 'Last summer I goed to Taipei with my family and we ate many delicious foods near the old river every single night.';
+    const questions = [{ id: 'q1', prompt: 'a', options: ['x', 'y'] }, { id: 'q2', prompt: 'b' }, { id: 'q3', prompt: 'c' }];
     seedSubmission('sub-long', {
       content: null,
-      assignment: {
-        type: 'EXAM',
-        questions: [{ id: 'q1', prompt: 'a', options: ['x', 'y'] }, { id: 'q2', prompt: 'b' }, { id: 'q3', prompt: 'c' }],
-      },
+      assignment: { type: 'EXAM', questions },
       answers: { q1: 'A', q2: 'He was late.', q3: long },
     });
-    const assist = () => ({
-      items: [],
-      summary: { questionCount: 3, answeredCount: 3, suggestedTotal: 0, maxTotal: 3, aiUsed: true, note: null },
-    });
-    assistQuestions.mockResolvedValueOnce(assist()).mockResolvedValueOnce(assist());
+    const items = [
+      { questionId: 'q3', studentAnswer: long, maxPoints: 1, verdict: 'partial' as const, suggestedPoints: 1, rationale: '', teachingTip: '' },
+    ];
+    const assistSummary = { questionCount: 3, answeredCount: 3, suggestedTotal: 0, maxTotal: 3, aiUsed: true, note: null };
+    assistQuestions.mockResolvedValue({ items, summary: assistSummary });
     const errors = [{ type: 'grammar' as const, original: 'goed', suggestion: 'went', explanation: null, offset: 14, length: 4 }];
     const summary = { spellingCount: 0, grammarCount: 1, semanticCount: 0, wordCount: 21 };
-    engine.analyzeText
-      .mockResolvedValueOnce({ engineVersion: 'x', language: 'en', errors, summary })
-      .mockRejectedValueOnce(new Error('offline'));
+    const run = async (inputSource: 'content' | 'longAnswers') => {
+      const { id } = await service.trigger(teacher, 'sub-long', { language: 'en', inputSource });
+      await flushMicrotasks(20);
+      return records.get(id);
+    };
 
-    const first = await service.trigger(teacher, 'sub-long', { language: 'en', inputSource: 'content' });
-    await flushMicrotasks(20);
-    expect(engine.analyzeText).toHaveBeenCalledWith({ text: long, language: 'en' });
-    expect(records.get(first.id)?.resultJson).toMatchObject({ errors, summary });
+    await run('content');
+    expect(engine.analyzeText).not.toHaveBeenCalled();
+
+    engine.analyzeText.mockRejectedValueOnce(new AnalysisEngineUnavailableError('AI 沒有回應'));
+    expect(await run('longAnswers')).toMatchObject({
+      status: 'COMPLETED',
+      resultJson: { items, errors: [], writingNote: '拼字與文法沒有檢查成功。AI 沒有回應' },
+    });
+
+    engine.analyzeText.mockResolvedValueOnce({ engineVersion: 'x', language: 'en', errors, summary });
+    const checked = await run('longAnswers');
+    expect(engine.analyzeText).toHaveBeenLastCalledWith({ text: long, language: 'en' });
+    expect(checked?.resultJson).toEqual({ items, assistSummary, errors, summary, writingNote: null });
+    expect(assistQuestions).toHaveBeenCalledTimes(1);
+
+    expect((await run('content'))?.resultJson).toMatchObject({ items, errors, summary });
     const student: AuthenticatedUser = { userId: 'student-1', role: 'STUDENT' };
     expect(JSON.stringify(await service.getLatest(student, 'sub-long', false))).not.toContain('goed');
 
-    const second = await service.trigger(teacher, 'sub-long', { language: 'en', inputSource: 'content' });
-    await flushMicrotasks(20);
-    expect(records.get(second.id)).toMatchObject({ status: 'COMPLETED', resultJson: { errors: [] } });
-    expect(JSON.stringify(records.get(second.id)?.resultJson)).toContain('沒有檢查成功');
+    // 學生重新提交後，舊作答的結果不能沿用
+    seedSubmission('sub-long', {
+      content: null,
+      assignment: { type: 'EXAM', questions },
+      answers: { q3: long },
+      submittedAt: new Date(Date.now() + 60_000),
+    });
+    expect((await run('content'))?.resultJson).toMatchObject({ items, errors: [] });
+  });
+
+  it('沒有長篇回答時不能檢查拼字與文法 → 422', async () => {
+    const { service, teacher, seedSubmission } = makeHarness();
+    seedSubmission('sub-short', {
+      content: null,
+      assignment: { type: 'READING', questions: [{ id: 'q1', prompt: 'a' }] },
+      answers: { q1: 'He was late.' },
+    });
+    await expect(
+      service.trigger(teacher, 'sub-short', { language: 'en', inputSource: 'longAnswers' }),
+    ).rejects.toMatchObject({ response: expect.objectContaining({ code: ErrorCode.ANALYSIS_NO_CONTENT }) });
   });
 
   it('題目型作業沒有作答 → 422 ANALYSIS_NO_CONTENT', async () => {

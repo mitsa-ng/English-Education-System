@@ -38,7 +38,16 @@ const MAX_CONCURRENT = 3;
 
 const NO_WRITING = { spellingCount: 0, grammarCount: 0, semanticCount: 0, wordCount: 0 };
 
-type InputSource = 'content' | 'latestFile';
+type InputSource = 'content' | 'latestFile' | 'longAnswers';
+
+/** 題目型作業存在 resultJson 的內容；writingNote 是拼字與文法檢查失敗的說明。 */
+interface QuestionResult {
+  errors: unknown[];
+  summary: Record<string, number>;
+  items?: unknown[];
+  assistSummary?: unknown;
+  writingNote?: string | null;
+}
 
 interface QueueItem {
   resultId: string;
@@ -95,6 +104,20 @@ export class AnalysisService implements OnApplicationBootstrap {
           submissionId,
         });
       }
+      if (
+        dto.inputSource === 'longAnswers' &&
+        !longAnswers(ctx.submission.assignment.questions, ctx.submission.answers as Record<string, string>)
+      ) {
+        throw AppException.unprocessable(
+          ErrorCode.ANALYSIS_NO_CONTENT,
+          `沒有 ${LONG_ANSWER_WORDS} 個英文字以上的回答可以檢查`,
+          { submissionId },
+        );
+      }
+    } else if (dto.inputSource === 'longAnswers') {
+      throw AppException.unprocessable(ErrorCode.ANALYSIS_NO_CONTENT, '這份作業沒有題目，請直接分析作文', {
+        submissionId,
+      });
     } else if (dto.inputSource === 'content' && !hasContent && !hasFile) {
       throw AppException.unprocessable(
         ErrorCode.ANALYSIS_NO_CONTENT,
@@ -234,7 +257,7 @@ export class AnalysisService implements OnApplicationBootstrap {
       ]);
 
       if (QUESTION_TYPES.has(record.submission.assignment.type)) {
-        await this.executeQuestionAssist(resultId, record.language, record.submission, llmConfig);
+        await this.executeQuestionAssist(resultId, inputSource, record.language, record.submission, llmConfig);
         return;
       }
 
@@ -295,52 +318,63 @@ export class AnalysisService implements OnApplicationBootstrap {
     }
   }
 
-  /** 題目型作業：依題型產生每題建議，存入 resultJson.items；有長篇回答時另外檢查拼字與文法，存入 errors。 */
+  /**
+   * 題目型作業：逐題建議存入 resultJson.items，長篇回答的拼字與文法存入 errors。
+   * 兩種檢查由老師分開執行（各要呼叫 AI），每次只更新自己那一半，另一半沿用這份作答先前的結果。
+   */
   private async executeQuestionAssist(
     resultId: string,
+    inputSource: InputSource,
     language: string,
     submission: Submission & { assignment: { type: string; description: string | null; questions: unknown } },
     llmConfig: Awaited<ReturnType<AiSettingsService['resolveLlmConfigForUsers']>> | undefined,
   ): Promise<void> {
-    if (!this.engine.assistQuestions) {
-      throw new AnalysisEngineUnavailableError('分析引擎不支援題目輔助');
-    }
     const questions = submission.assignment.questions as unknown[];
     const answers = (submission.answers ?? {}) as Record<string, string>;
-    const output = await this.engine.assistQuestions({
-      assignmentType: submission.assignment.type as QuestionAssignmentType,
-      passage: submission.assignment.description ?? '',
-      questions,
-      answers,
-      ...(llmConfig ? { llmConfig } : {}),
+    const llm = llmConfig ? { llmConfig } : {};
+    const previous = await this.prisma.analysisResult.findFirst({
+      // 重新提交之前的結果對應的是舊作答，不能沿用
+      where: { submissionId: submission.id, status: 'COMPLETED', createdAt: { gte: submission.submittedAt } },
+      orderBy: { createdAt: 'desc' },
     });
-    const text = longAnswers(questions, answers);
-    let writing: AnalysisOutput | null = null;
-    if (text) {
+    const result = {
+      errors: [],
+      summary: NO_WRITING,
+      items: [],
+      ...(previous?.resultJson as object | undefined),
+    } as QuestionResult;
+
+    if (inputSource === 'longAnswers') {
       try {
-        writing = await this.engine.analyzeText({ text, language, ...(llmConfig ? { llmConfig } : {}) });
+        const writing = await this.engine.analyzeText({ text: longAnswers(questions, answers), language, ...llm });
+        Object.assign(result, { errors: writing.errors, summary: writing.summary, writingNote: null });
       } catch (error) {
-        // 逐題建議已經拿到了，不要因為這一步失敗就全部作廢
-        this.logger.warn(`analysis ${resultId} 長篇回答檢查失敗：${String(error)}`);
-        const note = '長篇回答的拼字與文法這次沒有檢查成功，可以重新執行。';
-        output.summary.note = output.summary.note ? `${output.summary.note} ${note}` : note;
+        // 不標成 FAILED，否則先前的逐題建議會跟著看不到
+        result.writingNote = `拼字與文法沒有檢查成功。${this.mapEngineError(error).message}`;
       }
+    } else {
+      if (!this.engine.assistQuestions) {
+        throw new AnalysisEngineUnavailableError('分析引擎不支援題目輔助');
+      }
+      const output = await this.engine.assistQuestions({
+        assignmentType: submission.assignment.type as QuestionAssignmentType,
+        passage: submission.assignment.description ?? '',
+        questions,
+        answers,
+        ...llm,
+      });
+      Object.assign(result, { items: output.items, assistSummary: output.summary });
     }
     await this.prisma.analysisResult.update({
       where: { id: resultId },
       data: {
         status: 'COMPLETED',
-        resultJson: {
-          errors: writing?.errors ?? [],
-          summary: writing?.summary ?? NO_WRITING,
-          items: output.items,
-          assistSummary: output.summary,
-        } as object,
+        resultJson: result as object,
         engineVersion: 'question-assist-1.0',
         completedAt: new Date(),
       },
     });
-    this.logger.log(`analysis ${resultId} COMPLETED（question assist, ${output.items.length} items）`);
+    this.logger.log(`analysis ${resultId} COMPLETED（${inputSource}）`);
   }
 
   private mapEngineError(error: unknown): { code: string; message: string } {
@@ -398,9 +432,7 @@ export class AnalysisService implements OnApplicationBootstrap {
   }
 
   private async toDetail(record: AnalysisResult, viewerRole: string) {
-    const result = (record.resultJson ?? null) as
-      | { errors: unknown[]; summary: Record<string, number>; items?: unknown[]; assistSummary?: unknown }
-      | null;
+    const result = (record.resultJson ?? null) as QuestionResult | null;
     let annotatedPdfAttachmentId: string | null = null;
     if (record.annotatedPdfKey) {
       const attachment = await this.prisma.attachment.findUnique({
@@ -430,7 +462,9 @@ export class AnalysisService implements OnApplicationBootstrap {
         ? {
             errors: hidden ? [] : result.errors,
             summary: hidden ? NO_WRITING : result.summary,
-            ...(result.items && !hidden ? { items: result.items, assistSummary: result.assistSummary } : {}),
+            ...(result.items && !hidden
+              ? { items: result.items, assistSummary: result.assistSummary, writingNote: result.writingNote }
+              : {}),
           }
         : null,
       annotatedPdfAttachmentId,

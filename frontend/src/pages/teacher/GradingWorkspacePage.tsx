@@ -449,13 +449,13 @@ export function GradingWorkspacePage() {
     }
   };
 
-  const handleTriggerAnalysis = async () => {
+  const handleTriggerAnalysis = async (longAnswers = false) => {
     if (!submission) return;
     setIsTriggeringAnalysis(true);
     try {
       const hasText = Boolean(submission.content && submission.content.trim().length > 0);
       const hasFiles = Boolean(submission.attachments && submission.attachments.length > 0);
-      const inputSource = !hasText && hasFiles ? 'latestFile' : 'content';
+      const inputSource = longAnswers ? 'longAnswers' : !hasText && hasFiles ? 'latestFile' : 'content';
 
       const res = await analysisApi.triggerAnalyze(submission.id, {
         inputSource,
@@ -657,7 +657,12 @@ export function GradingWorkspacePage() {
     );
     return numbers.length > 0 ? `第 ${numbers.join('、')} 題` : '';
   };
-  const hasOpenQuestion = currentQuestions.some((q) => !q.options?.length);
+  const hasLongAnswer = currentQuestions.some(
+    (q) => !q.options?.length && isLongEnglish(submission?.answers?.[q.id]),
+  );
+  // 題目型可能只檢查過拼字與文法，還沒有逐題建議
+  const hasMainResult = questionMode ? Boolean(analysis?.result?.assistSummary) : Boolean(analysis);
+  const hasWritingResult = Boolean(analysis?.result?.summary?.wordCount);
   // 一般作業多半是抄寫、照片或檔案，寫了長篇英文、分析過或老師按開才需要這一塊
   const showAiPanel =
     currentAssignment?.type !== 'GENERAL' ||
@@ -1233,8 +1238,19 @@ export function GradingWorkspacePage() {
                           <CardTitle>{questionMode ? 'AI 依題型輔助' : 'AI 作文錯誤分析'}</CardTitle>
                         </div>
 
+                        <div className="flex flex-wrap items-center gap-2">
+                        {hasLongAnswer && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isTriggeringAnalysis || isAnalyzing}
+                            onClick={() => void handleTriggerAnalysis(true)}
+                          >
+                            {hasWritingResult ? '重新檢查拼字與文法' : '檢查拼字與文法'}
+                          </Button>
+                        )}
                         <Button
-                          variant={analysis ? 'outline' : 'primary'}
+                          variant={hasMainResult ? 'outline' : 'primary'}
                           size="sm"
                           // 按「檢查英文寫作」後那顆按鈕會消失，焦點要接到這裡
                           // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -1244,14 +1260,15 @@ export function GradingWorkspacePage() {
                           onClick={() => void handleTriggerAnalysis()}
                           leftIcon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
                         >
-                          {analysis ? '重新執行 AI 分析' : '執行 AI 分析'}
+                          {hasMainResult ? '重新執行 AI 分析' : '執行 AI 分析'}
                         </Button>
+                        </div>
                       </div>
                       <CardDescription className="flex flex-wrap items-center justify-between gap-2">
                         <span>
                           {questionMode
                             ? `選擇題自動比對答案並說明迷思概念；語意、語用、閱讀題由 AI 對照參考答案給判斷與教學建議。${
-                                hasOpenQuestion ? '20 個英文字以上的長篇回答，也會檢查拼字、文法與語意。' : ''
+                                hasLongAnswer ? '這份有長篇回答，需要時可以另外檢查拼字與文法。' : ''
                               }`
                             : '自動偵測英文拼字 (Spelling)、文法 (Grammar) 與語意表達 (Semantic) 問題。'}
                         </span>
@@ -1325,7 +1342,12 @@ export function GradingWorkspacePage() {
                         />
                       ) : (
                         <>
-                        {questionMode && (
+                        {questionMode && analysis.result?.writingNote && (
+                          <p role="alert" className="rounded-xl bg-error-container p-3 text-sm text-on-error-container">
+                            {analysis.result.writingNote}
+                          </p>
+                        )}
+                        {questionMode && (hasMainResult || !(hasWritingResult || analysis.result?.writingNote)) && (
                         <div className="space-y-2 rounded-xl border border-outline-variant bg-surface-container p-4 text-sm">
                           {analysis.result?.assistSummary ? (
                             <>
@@ -1348,7 +1370,7 @@ export function GradingWorkspacePage() {
                           )}
                         </div>
                         )}
-                        {(!questionMode || Boolean(analysis.result?.summary?.wordCount)) && (
+                        {(!questionMode || hasWritingResult) && (
                         <>
                           {questionMode && (
                             <h3 className="text-sm font-semibold text-on-surface">AI 作文錯誤分析（長篇回答）</h3>

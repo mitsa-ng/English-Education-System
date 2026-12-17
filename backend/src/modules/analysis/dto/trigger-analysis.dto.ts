@@ -9,11 +9,12 @@ export class TriggerAnalysisDto {
   language: string = 'en';
 
   @ApiPropertyOptional({
-    enum: ['content', 'latestFile'],
+    enum: ['content', 'latestFile', 'longAnswers'],
     default: 'content',
-    description: '分析本文（content）或最新上傳檔案（latestFile，走 OCR）',
+    description:
+      '分析本文或逐題建議（content）、最新上傳檔案（latestFile，走 OCR）、題目型作業長篇回答的拼字與文法（longAnswers）',
   })
   @IsOptional()
-  @IsIn(['content', 'latestFile'])
-  inputSource: 'content' | 'latestFile' = 'content';
+  @IsIn(['content', 'latestFile', 'longAnswers'])
+  inputSource: 'content' | 'latestFile' | 'longAnswers' = 'content';
 }

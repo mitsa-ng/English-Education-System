@@ -611,6 +611,36 @@ describe('GradingWorkspacePage', () => {
     expect(screen.queryByRole('button', { name: /檢查英文寫作/ })).not.toBeInTheDocument();
   });
 
+  it('長篇回答才有「檢查拼字與文法」，按了只送這一項；失敗會說明', async () => {
+    const user = userEvent.setup();
+    const questions = [{ id: 'q1', prompt: 'Pick', options: ['a', 'b'] }, { id: 'q2', prompt: 'Why?' }];
+    await openGrading({ type: 'EXAM', questions }, { answers: { q1: 'A', q2: 'Because.' } });
+    expect(screen.getByRole('button', { name: '執行 AI 分析' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '檢查拼字與文法' })).not.toBeInTheDocument();
+    cleanup();
+
+    const base = { id: 'ana-2', submissionId: 'sub-1', createdAt: '2026-10-18T10:01:00.000Z' };
+    await openGrading({ type: 'EXAM', questions }, { answers: { q1: 'A', q2: LONG } });
+    vi.mocked(analysisApi.triggerAnalyze).mockResolvedValue({ ...base, status: 'PENDING' });
+    await user.click(screen.getByRole('button', { name: '檢查拼字與文法' }));
+    expect(analysisApi.triggerAnalyze).toHaveBeenCalledWith('sub-1', { inputSource: 'longAnswers' });
+    cleanup();
+
+    await openGrading({ type: 'EXAM', questions }, { answers: { q2: LONG } }, {
+      ...base,
+      status: 'COMPLETED',
+      result: {
+        errors: [],
+        summary: { wordCount: 0, spellingCount: 0, grammarCount: 0, semanticCount: 0 },
+        items: [],
+        writingNote: '拼字與文法沒有檢查成功。AI 沒有回應',
+      },
+    });
+    expect(await screen.findByText('拼字與文法沒有檢查成功。AI 沒有回應')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '執行 AI 分析' })).toBeInTheDocument();
+    expect(screen.queryByText(/沒有逐題建議/)).not.toBeInTheDocument();
+  });
+
   it('長篇問答：逐題建議之外列出拼字與文法錯誤；沒有長篇回答就不列', async () => {
     const result = (wordCount: number): AnalysisResultDetail => ({
       id: 'ana-1',

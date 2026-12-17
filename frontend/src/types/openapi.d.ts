@@ -1311,6 +1311,8 @@ export interface components {
                     aiUsed?: boolean;
                     note?: string | null;
                 };
+                /** @description 長篇回答的拼字與文法檢查失敗時的說明（僅教師端） */
+                writingNote?: string | null;
             } | null;
             /** Format: uuid */
             annotatedPdfAttachmentId?: string | null;
@@ -2826,11 +2828,11 @@ export interface operations {
                      */
                     language?: string;
                     /**
-                     * @description 分析本文（content）或最新上傳檔案（latestFile，走 OCR）
+                     * @description 分析本文或逐題建議（content）、最新上傳檔案（latestFile，走 OCR）、題目型作業長篇回答的拼字與文法（longAnswers）
                      * @default content
                      * @enum {string}
                      */
-                    inputSource?: "content" | "latestFile";
+                    inputSource?: "content" | "latestFile" | "longAnswers";
                 };
             };
         };

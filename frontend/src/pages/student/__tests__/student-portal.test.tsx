@@ -604,6 +604,17 @@ describe('StudentSubmissionsPage', () => {
 
     clickSpy.mockRestore();
   });
+
+  it('沒有分析過的作業不顯示 AI 作文錯誤分析', async () => {
+    mockApis.submissionsApi.listMine.mockResolvedValue([
+      { ...SAMPLE_SUBMISSION, assignmentTitle: '抄寫單字', className: SAMPLE_CLASS.name },
+    ]);
+    mockApis.analysisApi.getAnalysis.mockRejectedValue(new ApiError('尚無分析結果', 404));
+    renderWithProviders(<StudentSubmissionsPage />);
+    expect(await screen.findByText('提交原文內容')).toBeInTheDocument();
+    await waitFor(() => expect(mockApis.analysisApi.getAnalysis).toHaveBeenCalled());
+    expect(screen.queryByText('AI 作文錯誤分析')).not.toBeInTheDocument();
+  });
 });
 
 describe('StudentNotificationsPage', () => {

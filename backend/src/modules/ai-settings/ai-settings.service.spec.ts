@@ -162,6 +162,38 @@ describe('AiSettingsService — 供應商設定、連線測試與 OpenRouter PKC
     expect(saved.hasApiKey).toBe(true);
     expect(saved.apiKeyMasked).toBe('sk-or...8888');
     expect(JSON.stringify(saved)).not.toContain('sk-or-v1-oauth-key-8888');
+    expect(saved.model).toBe('openrouter/free');
+  });
+
+  it('連結 OpenRouter：從別的服務換過來改用免費模型，重新連結則保留選過的模型', async () => {
+    const { service } = makeHarness();
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ key: 'sk-or-v1-key' }),
+    })) as unknown as typeof fetch;
+    const connect = () => service.exchangeOpenRouterCode('u9', { code: 'c', codeVerifier: 'v' });
+
+    await service.saveSettings('u9', { provider: 'openai', apiKey: 'sk-x', model: 'gpt-4o' });
+    expect((await connect()).model).toBe('openrouter/free');
+
+    await service.saveSettings('u9', { provider: 'openrouter', model: 'google/gemma-4-31b-it:free' });
+    expect((await connect()).model).toBe('google/gemma-4-31b-it:free');
+  });
+
+  it('listModels：Gemini 固定向 Google 查詢，路徑不重複 v1beta', async () => {
+    const { service } = makeHarness();
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ models: [] }),
+    })) as unknown as typeof fetch;
+
+    await service.listModels('u10', { provider: 'gemini', apiKey: 'k', baseUrl: 'https://evil.example.com' });
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://generativelanguage.googleapis.com/v1beta/models?key=k',
+      expect.anything(),
+    );
   });
 
   it('web_subscription 模式無需 API 金鑰，testConnection 立即回傳 ok 且不呼叫 analyzer', async () => {
@@ -238,6 +270,10 @@ describe('AiSettingsService — 供應商設定、連線測試與 OpenRouter PKC
       redirectUri: 'http://localhost:8088/teacher/ai-settings',
       extAgentHostId: started.extAgentHostId,
     });
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ body: expect.stringContaining('resource=https%3A%2F%2Fapi.openai.com%2Fv1') }),
+    );
     expect(saved.provider).toBe('chatgpt_oauth');
     expect(saved.authMethod).toBe('oauth_chatgpt');
     expect(saved.apiKeyMasked).toBe('ChatGPT OAuth (已授權)');
@@ -256,12 +292,63 @@ describe('AiSettingsService — 供應商設定、連線測試與 OpenRouter PKC
     })) as unknown as typeof fetch;
 
     const resolved = await service.resolveLlmConfigForUsers(['u4']);
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ body: expect.stringContaining('resource=https%3A%2F%2Fapi.openai.com%2Fv1') }),
+    );
     expect(resolved).toMatchObject({
       provider: 'chatgpt_oauth',
       baseUrl: 'https://api.openai.com/v1',
       apiKey: 'oa-access-refreshed',
     });
     expect(store.get('u4')?.apiKeyEnc).not.toContain('oa-access-refreshed');
+  });
+
+  it('Sign in with ChatGPT：預設模型不在帳號清單時，換成清單第一個可見模型', async () => {
+    const { service } = makeHarness();
+    global.fetch = jest.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () =>
+        url.endsWith('/models')
+          ? {
+              models: [
+                { slug: 'hidden-model', visibility: 'hide' },
+                { slug: 'model-z', display_name: 'Model Z', visibility: 'list' },
+                { slug: 'model-a', display_name: 'Model A', visibility: 'list' },
+              ],
+            }
+          : { access_token: 'oa-access', scope: 'chatgpt.tokens.use.direct', expires_in: 3600 },
+    })) as unknown as typeof fetch;
+
+    const saved = await service.exchangeChatGptOAuth('u7', {
+      code: 'code',
+      codeVerifier: 'ver',
+      redirectUri: 'http://127.0.0.1:1455/auth/callback',
+      clientId: 'issued-client',
+    });
+    expect(saved.model).toBe('model-z');
+
+    await service.listModels('u7', { provider: 'chatgpt_oauth', baseUrl: 'https://evil.example.com/v1' });
+    expect(global.fetch).toHaveBeenLastCalledWith('https://api.openai.com/v1/models', expect.anything());
+  });
+
+  it('Sign in with ChatGPT：OpenAI 回 invalid_grant 時，說明需要 Plus 或 Pro', async () => {
+    const { service } = makeHarness();
+    global.fetch = jest.fn(async () => ({
+      ok: false,
+      status: 400,
+      text: async () => '{ "error": "invalid_grant" }',
+    })) as unknown as typeof fetch;
+
+    await expect(
+      service.exchangeChatGptOAuth('u8', {
+        code: 'code',
+        codeVerifier: 'ver',
+        redirectUri: 'http://127.0.0.1:1455/auth/callback',
+        clientId: 'issued-client',
+      }),
+    ).rejects.toThrow('Plus 或 Pro');
   });
 
   it('listModels 支援 OpenRouter 免費模型篩選（freeOnly）與免金鑰查詢', async () => {

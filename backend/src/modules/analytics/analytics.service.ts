@@ -44,6 +44,8 @@ export class AnalyticsService {
     });
 
     const essayErrorTrends = analyses
+      // 題目型的長篇回答檢查只給老師看，也不和作文混在同一條趨勢
+      .filter((row) => !(row.resultJson as { items?: unknown } | null)?.items)
       .map((row) => {
         const result = row.resultJson as { summary?: Record<string, number> } | null;
         const summary = result?.summary;

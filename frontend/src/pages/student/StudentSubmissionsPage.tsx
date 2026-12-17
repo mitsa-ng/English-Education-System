@@ -216,7 +216,6 @@ export function StudentSubmissionsPage(): React.ReactElement {
 
   const [analysisDetail, setAnalysisDetail] =
     useState<AnalysisResultDetail | null>(null);
-  const [isLoadingAnalysis, setIsLoadingAnalysis] = useState<boolean>(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
 
   const [progress, setProgress] = useState<ProgressReport | null>(null);
@@ -293,7 +292,6 @@ export function StudentSubmissionsPage(): React.ReactElement {
 
   // Load AI analysis details whenever selected submission changes
   const loadAnalysisForSubmission = useCallback(async (submissionId: string) => {
-    setIsLoadingAnalysis(true);
     setAnalysisError(null);
     setAnalysisDetail(null);
     try {
@@ -316,8 +314,6 @@ export function StudentSubmissionsPage(): React.ReactElement {
           extractApiErrorMessage(err, '無法載入 AI 作文分析結果。'),
         );
       }
-    } finally {
-      setIsLoadingAnalysis(false);
     }
   }, []);
 
@@ -726,8 +722,8 @@ export function StudentSubmissionsPage(): React.ReactElement {
                           </CardContent>
                         </Card>
 
-                        {/* AI Analysis Panel：題目型作業的 AI 建議只給老師，學生看老師的分數與評語 */}
-                        {!isQuestionWork && (
+                        {/* 分析過才顯示，抄寫、照片這類作業用不到；題目型作業的 AI 建議只給老師 */}
+                        {!isQuestionWork && (analysisDetail || analysisError) && (
                         <Card className="rounded-[20px] border-outline-variant">
                           <CardHeader
                             bordered
@@ -772,9 +768,7 @@ export function StudentSubmissionsPage(): React.ReactElement {
                           </CardHeader>
 
                           <CardContent>
-                            {isLoadingAnalysis ? (
-                              <LoadingCard rows={3} />
-                            ) : analysisError ? (
+                            {analysisError ? (
                               <ErrorState
                                 title="無法載入 AI 分析"
                                 message={analysisError}
@@ -786,16 +780,7 @@ export function StudentSubmissionsPage(): React.ReactElement {
                                 retryText="重試"
                                 className="p-5"
                               />
-                            ) : !analysisDetail ? (
-                              <div className="rounded-2xl border border-dashed border-outline-variant bg-surface-container p-5 text-center">
-                                <p className="text-sm font-semibold text-on-surface">
-                                  尚未產生 AI 分析結果
-                                </p>
-                                <p className="mt-1 text-xs text-on-surface-variant">
-                                  老師觸發 AI 作文分析後，拼字、文法與語意建議將顯示於此處。
-                                </p>
-                              </div>
-                            ) : analysisDetail.status === 'PENDING' ||
+                            ) : !analysisDetail ? null : analysisDetail.status === 'PENDING' ||
                               analysisDetail.status === 'PROCESSING' ? (
                               <div className="rounded-2xl border border-outline-variant bg-primary-container/40 p-5 text-center">
                                 <p className="text-sm font-semibold text-on-primary-container">

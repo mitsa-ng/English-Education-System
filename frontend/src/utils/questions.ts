@@ -28,6 +28,10 @@ export const isQuestionType = (type: AssignmentType | undefined): boolean =>
 /** 可以混合選擇題與開放題、可以附音檔和題組文章的類型。 */
 export const isMixedType = (type: AssignmentType): boolean => type === 'LISTENING' || type === 'EXAM';
 
+/** 有沒有一段長篇英文（20 個字以上，與後端長篇回答的標準相同）。 */
+export const isLongEnglish = (text: string | null | undefined): boolean =>
+  (text?.match(/[A-Za-z]+(?:['’][A-Za-z]+)*/g) ?? []).length >= 20;
+
 export const optionLetter = (index: number): string => String.fromCharCode(65 + index);
 
 const OPTION_RE = /^[(（]?([A-Ha-h])[)）.．、:]\s*(.+)$/;

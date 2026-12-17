@@ -56,7 +56,7 @@ import type {
   SubmissionRow,
 } from '@/types/api';
 import { isMediaFile, MediaAttachment } from '@/components/common/MediaAttachment';
-import { ASSIGNMENT_TYPE_LABELS } from '@/utils/questions';
+import { ASSIGNMENT_TYPE_LABELS, isLongEnglish } from '@/utils/questions';
 import { QuestionAssistReview } from '@/components/teacher/QuestionAssistReview';
 
 const draftKey = (submissionId: string) => `grading-draft:${submissionId}`;
@@ -220,6 +220,8 @@ export function GradingWorkspacePage() {
 
   // Web subscription zero-billing import modal state
   const [isWebImportOpen, setIsWebImportOpen] = useState<boolean>(false);
+  // 一般作業由老師按開 AI 作文錯誤分析的那一份
+  const [essayCheckFor, setEssayCheckFor] = useState<string | null>(null);
   const [webImportSource, setWebImportSource] =
     useState<ImportAnalysisSource>('chatgpt_web');
   const [webImportRaw, setWebImportRaw] = useState<string>('');
@@ -356,10 +358,10 @@ export function GradingWorkspacePage() {
   const loadSubmissionDetail = useCallback(async () => {
     clearPollTimer();
     setFocusedErrorIdx(null);
+    setAnalysis(null); // 換學生時先清掉，否則會閃過前一位的分析
 
     if (!selectedSubmissionId) {
       setSubmission(null);
-      setAnalysis(null);
       setGradeInput('');
       setFeedbackInput('');
       setDetailError(null);
@@ -447,13 +449,13 @@ export function GradingWorkspacePage() {
     }
   };
 
-  const handleTriggerAnalysis = async () => {
+  const handleTriggerAnalysis = async (longAnswers = false) => {
     if (!submission) return;
     setIsTriggeringAnalysis(true);
     try {
       const hasText = Boolean(submission.content && submission.content.trim().length > 0);
       const hasFiles = Boolean(submission.attachments && submission.attachments.length > 0);
-      const inputSource = !hasText && hasFiles ? 'latestFile' : 'content';
+      const inputSource = longAnswers ? 'longAnswers' : !hasText && hasFiles ? 'latestFile' : 'content';
 
       const res = await analysisApi.triggerAnalyze(submission.id, {
         inputSource,
@@ -648,6 +650,25 @@ export function GradingWorkspacePage() {
   const currentQuestions = currentAssignment?.questions ?? [];
   const analyzingLabel = currentAssignment ? ASSIGNMENT_TYPE_LABELS[currentAssignment.type] : '作業';
   const questionMode = currentQuestions.length > 0;
+  /** 長篇回答的錯誤出現在哪幾題。 */
+  const questionNumbersWith = (text: string): string => {
+    const numbers = currentQuestions.flatMap((q, i) =>
+      !q.options?.length && submission?.answers?.[q.id]?.includes(text) ? [i + 1] : [],
+    );
+    return numbers.length > 0 ? `第 ${numbers.join('、')} 題` : '';
+  };
+  const hasLongAnswer = currentQuestions.some(
+    (q) => !q.options?.length && isLongEnglish(submission?.answers?.[q.id]),
+  );
+  // 題目型可能只檢查過拼字與文法，還沒有逐題建議
+  const hasMainResult = questionMode ? Boolean(analysis?.result?.assistSummary) : Boolean(analysis);
+  const hasWritingResult = Boolean(analysis?.result?.summary?.wordCount);
+  // 一般作業多半是抄寫、照片或檔案，寫了長篇英文、分析過或老師按開才需要這一塊
+  const showAiPanel =
+    currentAssignment?.type !== 'GENERAL' ||
+    Boolean(analysis) ||
+    isLongEnglish(submission?.content) ||
+    essayCheckFor === submission?.id;
   const isAnalyzing =
     analysis?.status === 'PENDING' || analysis?.status === 'PROCESSING';
 
@@ -953,7 +974,7 @@ export function GradingWorkspacePage() {
                             <FileText className="w-5 h-5 text-primary" aria-hidden="true" />
                             <CardTitle>學生作答內容</CardTitle>
                           </div>
-                          {errorsList.length > 0 && (
+                          {errorsList.length > 0 && !questionMode && (
                             <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
                               <span className="inline-flex items-center gap-1">
                                 <span className="h-2.5 w-2.5 rounded-sm bg-error" />
@@ -973,7 +994,7 @@ export function GradingWorkspacePage() {
                         <CardDescription>
                           {questionMode
                             ? '逐題顯示學生作答、答案與 AI 建議。AI 只給建議，分數請自行填寫。'
-                            : '點擊彩色標記可對應到 AI 的錯誤建議。'}
+                            : errorsList.length > 0 && '點擊彩色標記可對應到 AI 的錯誤建議。'}
                         </CardDescription>
                       </CardHeader>
 
@@ -1198,7 +1219,17 @@ export function GradingWorkspacePage() {
                 )}
 
                 {/* AI Analysis Panel */}
-                {submission && (
+                {submission && !isLoadingDetail && !showAiPanel && (
+                  <Button
+                    variant="outline"
+                    fullWidth
+                    onClick={() => setEssayCheckFor(submission.id)}
+                    leftIcon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
+                  >
+                    檢查英文寫作（AI 作文錯誤分析）
+                  </Button>
+                )}
+                {submission && showAiPanel && (
                   <Card>
                     <CardHeader bordered>
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1207,21 +1238,38 @@ export function GradingWorkspacePage() {
                           <CardTitle>{questionMode ? 'AI 依題型輔助' : 'AI 作文錯誤分析'}</CardTitle>
                         </div>
 
+                        <div className="flex flex-wrap items-center gap-2">
+                        {hasLongAnswer && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isTriggeringAnalysis || isAnalyzing}
+                            onClick={() => void handleTriggerAnalysis(true)}
+                          >
+                            {hasWritingResult ? '重新檢查拼字與文法' : '檢查拼字與文法'}
+                          </Button>
+                        )}
                         <Button
-                          variant={analysis ? 'outline' : 'primary'}
+                          variant={hasMainResult ? 'outline' : 'primary'}
                           size="sm"
+                          // 按「檢查英文寫作」後那顆按鈕會消失，焦點要接到這裡
+                          // eslint-disable-next-line jsx-a11y/no-autofocus
+                          autoFocus={essayCheckFor === submission.id}
                           isLoading={isTriggeringAnalysis || isAnalyzing}
                           loadingText={isAnalyzing ? '分析中...' : '送出中...'}
                           onClick={() => void handleTriggerAnalysis()}
                           leftIcon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
                         >
-                          {analysis ? '重新執行 AI 分析' : '執行 AI 分析'}
+                          {hasMainResult ? '重新執行 AI 分析' : '執行 AI 分析'}
                         </Button>
+                        </div>
                       </div>
                       <CardDescription className="flex flex-wrap items-center justify-between gap-2">
                         <span>
                           {questionMode
-                            ? '選擇題自動比對答案並說明迷思概念；語意、語用、閱讀題由 AI 對照參考答案給判斷與教學建議。'
+                            ? `選擇題自動比對答案並說明迷思概念；語意、語用、閱讀題由 AI 對照參考答案給判斷與教學建議。${
+                                hasLongAnswer ? '這份有長篇回答，需要時可以另外檢查拼字與文法。' : ''
+                              }`
                             : '自動偵測英文拼字 (Spelling)、文法 (Grammar) 與語意表達 (Semantic) 問題。'}
                         </span>
                         <Link
@@ -1292,7 +1340,14 @@ export function GradingWorkspacePage() {
                           actionText="立即執行 AI 分析"
                           onAction={() => void handleTriggerAnalysis()}
                         />
-                      ) : questionMode ? (
+                      ) : (
+                        <>
+                        {questionMode && analysis.result?.writingNote && (
+                          <p role="alert" className="rounded-xl bg-error-container p-3 text-sm text-on-error-container">
+                            {analysis.result.writingNote}
+                          </p>
+                        )}
+                        {questionMode && (hasMainResult || !(hasWritingResult || analysis.result?.writingNote)) && (
                         <div className="space-y-2 rounded-xl border border-outline-variant bg-surface-container p-4 text-sm">
                           {analysis.result?.assistSummary ? (
                             <>
@@ -1314,8 +1369,12 @@ export function GradingWorkspacePage() {
                             <p className="text-on-surface-variant">這次的分析結果沒有逐題建議，請重新執行。</p>
                           )}
                         </div>
-                      ) : (
+                        )}
+                        {(!questionMode || hasWritingResult) && (
                         <>
+                          {questionMode && (
+                            <h3 className="text-sm font-semibold text-on-surface">AI 作文錯誤分析（長篇回答）</h3>
+                          )}
                           {/* Summary Metrics */}
                           {analysis.result?.summary && (
                             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -1402,7 +1461,11 @@ export function GradingWorkspacePage() {
                                         <Badge variant={meta.badgeVariant} size="sm">
                                           {meta.label}
                                         </Badge>
-                                        {typeof err.offset === 'number' && (
+                                        {questionMode ? (
+                                          <span className="text-[11px] text-on-surface-variant">
+                                            {questionNumbersWith(err.original)}
+                                          </span>
+                                        ) : typeof err.offset === 'number' && (
                                           <span className="text-[11px] font-mono text-on-surface-variant">
                                             位置 offset {err.offset}
                                           </span>
@@ -1431,6 +1494,8 @@ export function GradingWorkspacePage() {
                             </ul>
                           )}
                         </>
+                        )}
+                        </>
                       )}
                     </CardContent>
                   </Card>
@@ -1446,7 +1511,7 @@ export function GradingWorkspacePage() {
         isOpen={isWebImportOpen}
         onClose={() => setIsWebImportOpen(false)}
         title="用 ChatGPT / Claude 網頁訂閱批改（免 API 費）"
-        description="三步驟直接使用您已付費的網頁訂閱完成批改，匯入後自動標記行內錯誤與統計報表。"
+        description="用您平常使用的 ChatGPT 或 Claude 網頁批改，免費帳號也可以。貼回回覆後會自動標記錯誤。"
         size="lg"
       >
         <form onSubmit={handleImportWebAnalysis} className="space-y-5">

@@ -1,11 +1,11 @@
 import React from 'react';
 import { ApiError } from '@/api/client';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@/components/common';
-import type { AssignmentSummary, DiscoveryInfo } from '@/types/api';
+import type { AnalysisResultDetail, AssignmentSummary, DiscoveryInfo, SubmissionDetail } from '@/types/api';
 
 // Mock AuthContext
 vi.mock('@/context/AuthContext', () => ({
@@ -556,6 +556,118 @@ describe('AssignmentsPage', () => {
 });
 
 describe('GradingWorkspacePage', () => {
+  const LONG = 'Last summer I went to Taipei with my family and we ate many delicious foods near the old river every night.';
+
+  async function openGrading(
+    assignment: Partial<AssignmentSummary>,
+    submission: Partial<SubmissionDetail>,
+    analysis?: AnalysisResultDetail,
+  ) {
+    const full = { ...MOCK_ASSIGNMENT_PUBLISHED, ...assignment };
+    vi.mocked(classesApi.list).mockResolvedValue({
+      data: [MOCK_CLASS],
+      pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+    });
+    vi.mocked(assignmentsApi.get).mockResolvedValue(full);
+    vi.mocked(assignmentsApi.list).mockResolvedValue({
+      data: [full],
+      pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+    });
+    vi.mocked(submissionsApi.listByAssignment).mockResolvedValue({
+      data: [{ submissionId: 'sub-1', studentId: 'stu-1', name: '陳小華', status: 'SUBMITTED', submittedAt: '2026-10-18T10:00:00.000Z', grade: null }],
+      pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+    });
+    vi.mocked(submissionsApi.get).mockResolvedValue({
+      id: 'sub-1',
+      assignmentId: 'asg-2',
+      studentId: 'stu-1',
+      status: 'SUBMITTED',
+      submittedAt: '2026-10-18T10:00:00.000Z',
+      ...submission,
+    });
+    if (analysis) vi.mocked(analysisApi.getAnalysis).mockResolvedValue(analysis);
+    else vi.mocked(analysisApi.getAnalysis).mockRejectedValue(new ApiError('尚無分析結果', 404));
+    renderWithProviders(
+      <Routes>
+        <Route path="/teacher/grading/:assignmentId" element={<GradingWorkspacePage />} />
+      </Routes>,
+      ['/teacher/grading/asg-2'],
+    );
+    await screen.findByText('教師評分與評語');
+  }
+
+  it('一般作業：沒有長篇英文時收成按鈕，按了才出現 AI 作文錯誤分析', async () => {
+    const user = userEvent.setup();
+    await openGrading({ type: 'GENERAL' }, { content: '老師我抄完了 apple banana' });
+    expect(screen.queryByText('AI 作文錯誤分析')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /檢查英文寫作/ }));
+    expect(screen.getByText('AI 作文錯誤分析')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '執行 AI 分析' })).toHaveFocus();
+  });
+
+  it('一般作業寫了長篇英文、作文：直接出現 AI 作文錯誤分析', async () => {
+    await openGrading({ type: 'GENERAL' }, { content: LONG });
+    expect(screen.getByText('AI 作文錯誤分析')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /檢查英文寫作/ })).not.toBeInTheDocument();
+  });
+
+  it('長篇回答才有「檢查拼字與文法」，按了只送這一項；失敗會說明', async () => {
+    const user = userEvent.setup();
+    const questions = [{ id: 'q1', prompt: 'Pick', options: ['a', 'b'] }, { id: 'q2', prompt: 'Why?' }];
+    await openGrading({ type: 'EXAM', questions }, { answers: { q1: 'A', q2: 'Because.' } });
+    expect(screen.getByRole('button', { name: '執行 AI 分析' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '檢查拼字與文法' })).not.toBeInTheDocument();
+    cleanup();
+
+    const base = { id: 'ana-2', submissionId: 'sub-1', createdAt: '2026-10-18T10:01:00.000Z' };
+    await openGrading({ type: 'EXAM', questions }, { answers: { q1: 'A', q2: LONG } });
+    vi.mocked(analysisApi.triggerAnalyze).mockResolvedValue({ ...base, status: 'PENDING' });
+    await user.click(screen.getByRole('button', { name: '檢查拼字與文法' }));
+    expect(analysisApi.triggerAnalyze).toHaveBeenCalledWith('sub-1', { inputSource: 'longAnswers' });
+    cleanup();
+
+    await openGrading({ type: 'EXAM', questions }, { answers: { q2: LONG } }, {
+      ...base,
+      status: 'COMPLETED',
+      result: {
+        errors: [],
+        summary: { wordCount: 0, spellingCount: 0, grammarCount: 0, semanticCount: 0 },
+        items: [],
+        writingNote: '拼字與文法沒有檢查成功。AI 沒有回應',
+      },
+    });
+    expect(await screen.findByText('拼字與文法沒有檢查成功。AI 沒有回應')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '執行 AI 分析' })).toBeInTheDocument();
+    expect(screen.queryByText(/沒有逐題建議/)).not.toBeInTheDocument();
+  });
+
+  it('長篇問答：逐題建議之外列出拼字與文法錯誤；沒有長篇回答就不列', async () => {
+    const result = (wordCount: number): AnalysisResultDetail => ({
+      id: 'ana-1',
+      submissionId: 'sub-1',
+      status: 'COMPLETED',
+      createdAt: '2026-10-18T10:01:00.000Z',
+      result: {
+        errors: wordCount ? [{ type: 'grammar', original: 'goed', suggestion: 'went', offset: 3, length: 4 }] : [],
+        summary: { wordCount, spellingCount: 0, grammarCount: wordCount ? 1 : 0, semanticCount: 0 },
+        items: [],
+        assistSummary: { questionCount: 1, answeredCount: 1, suggestedTotal: 5, maxTotal: 10, aiUsed: true, note: null },
+      },
+    });
+    const reading = { type: 'READING' as const, questions: [{ id: 'q1', prompt: 'Why?' }] };
+    await openGrading(reading, { answers: { q1: LONG.replace('went', 'goed') } }, result(21));
+    expect(await screen.findByText('AI 作文錯誤分析（長篇回答）')).toBeInTheDocument();
+    expect(screen.getByText('goed')).toBeInTheDocument();
+    expect(screen.getByText('第 1 題')).toBeInTheDocument();
+    expect(screen.getByText(/已作答 1 \/ 1 題/)).toBeInTheDocument();
+    cleanup();
+
+    await openGrading(reading, { answers: { q1: 'Because.' } }, result(0));
+    expect(await screen.findByText(/已作答 1 \/ 1 題/)).toBeInTheDocument();
+    expect(screen.queryByText('AI 作文錯誤分析（長篇回答）')).not.toBeInTheDocument();
+    expect(screen.queryByText(/未偵測到明顯/)).not.toBeInTheDocument();
+  });
+
   it('renders inline essay highlights, AI error cards, triggers analysis, and locks after RETURNED', async () => {
     const user = userEvent.setup();
     vi.mocked(classesApi.list).mockResolvedValue({

@@ -402,6 +402,8 @@ export interface AnalysisResultBody {
   summary: AnalysisSummaryMetrics;
   items?: QuestionAssistItem[];
   assistSummary?: QuestionAssistSummary;
+  /** 拼字與文法檢查失敗的說明。 */
+  writingNote?: string | null;
 }
 
 export interface AnalysisResultSummary {
@@ -422,7 +424,8 @@ export interface AnalysisResultDetail extends AnalysisResultSummary {
 
 export interface TriggerAnalysisRequest {
   language?: string;
-  inputSource?: 'content' | 'latestFile';
+  /** longAnswers：題目型作業長篇回答的拼字與文法。 */
+  inputSource?: 'content' | 'latestFile' | 'longAnswers';
 }
 
 export type TriggerAnalysisResponse = AnalysisResultSummary;

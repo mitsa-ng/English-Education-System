@@ -178,6 +178,106 @@ async function generatePkcePair(): Promise<{ verifier: string; challenge: string
   return { verifier, challenge };
 }
 
+// OpenAI 只准登入後轉回使用者自己電腦的 http 位址；公開網址的站改由老師把結果網址貼回來
+const CHATGPT_LOOPBACK_REDIRECT = 'http://127.0.0.1:1455/auth/callback';
+
+function isLoopbackOrigin(origin: string): boolean {
+  const { protocol, hostname } = new URL(origin);
+  return protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+}
+
+interface ChatGptPasteFormProps {
+  authorizeUrl: string;
+  onSubmit: (params: URLSearchParams) => void;
+  onCancel: () => void;
+}
+
+function ChatGptPasteForm({ authorizeUrl, onSubmit, onCancel }: ChatGptPasteFormProps) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState(false);
+  const openButtonRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    openButtonRef.current?.focus();
+  }, []);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const query = url.includes('?') ? url.trim().slice(url.trim().indexOf('?')) : '';
+    const params = new URLSearchParams(query);
+    if (!params.get('code') && !params.get('error')) {
+      setError(true);
+      inputRef.current?.focus();
+      return;
+    }
+    onSubmit(params);
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      aria-labelledby="chatgpt-paste-title"
+      className="space-y-4 border-t border-outline-variant pt-4 md:col-span-2"
+    >
+      <h3 id="chatgpt-paste-title" className="text-sm font-bold text-on-surface">
+        完成 ChatGPT 登入
+      </h3>
+      <ol className="list-decimal space-y-3 pl-5 text-sm leading-relaxed text-on-surface">
+        <li>
+          在新分頁登入 ChatGPT，並同意授權。
+          <div className="mt-2">
+            <Button
+              ref={openButtonRef}
+              onClick={() => window.open(authorizeUrl, '_blank', 'noopener')}
+              rightIcon={<ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />}
+            >
+              開啟 ChatGPT 登入頁
+            </Button>
+          </div>
+        </li>
+        <li>
+          同意後，新分頁會顯示無法連線，這是正常的。複製那一頁網址列的整段網址。
+        </li>
+        <li>
+          <label htmlFor="chatgpt-callback-url">回到這裡，貼上剛才複製的網址。</label>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <input
+              ref={inputRef}
+              id="chatgpt-callback-url"
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setError(false);
+              }}
+              placeholder={`${CHATGPT_LOOPBACK_REDIRECT}?code=...`}
+              aria-invalid={error}
+              aria-describedby={error ? 'chatgpt-callback-error' : undefined}
+              className="w-full min-w-0 min-h-[44px] flex-1 rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 font-mono text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+            <Button type="submit" className="shrink-0">
+              完成登入
+            </Button>
+            <Button variant="ghost" className="shrink-0" onClick={onCancel}>
+              取消
+            </Button>
+          </div>
+          {error && (
+            <p id="chatgpt-callback-error" role="alert" className="mt-2 text-xs font-medium text-error">
+              這段網址裡沒有登入結果。請複製顯示無法連線的那一頁，開頭是 http://127.0.0.1:1455。
+            </p>
+          )}
+        </li>
+      </ol>
+    </form>
+  );
+}
+
 export function AiSettingsPage() {
   const toast = useToast();
   const toastRef = useRef(toast);
@@ -211,6 +311,7 @@ export function AiSettingsPage() {
   const [isTesting, setIsTesting] = useState<boolean>(false);
   const [testResult, setTestResult] = useState<TestAiConnectionResponse | null>(null);
   const [isChatGptOAuthBusy, setIsChatGptOAuthBusy] = useState<boolean>(false);
+  const [chatGptAuthorizeUrl, setChatGptAuthorizeUrl] = useState<string | null>(null);
   const [isOAuthBusy, setIsOAuthBusy] = useState<boolean>(false);
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState<boolean>(false);
   const [isDisconnecting, setIsDisconnecting] = useState<boolean>(false);
@@ -424,7 +525,10 @@ export function AiSettingsPage() {
       const stateBytes = new Uint8Array(16);
       window.crypto.getRandomValues(stateBytes);
       const state = base64UrlEncode(stateBytes);
-      const redirectUri = `${window.location.origin}${window.location.pathname}`;
+      const returnsHere = isLoopbackOrigin(window.location.origin);
+      const redirectUri = returnsHere
+        ? `${window.location.origin}${window.location.pathname}`
+        : CHATGPT_LOOPBACK_REDIRECT;
 
       const startRes = await aiSettingsApi.startChatGptOAuth({
         redirectUri,
@@ -441,7 +545,12 @@ export function AiSettingsPage() {
         clientId: startRes.clientId,
       };
       sessionStorage.setItem(CHATGPT_OAUTH_STORAGE_KEY, JSON.stringify(stored));
-      window.location.assign(startRes.authorizeUrl);
+      if (returnsHere) {
+        window.location.assign(startRes.authorizeUrl);
+      } else {
+        setChatGptAuthorizeUrl(startRes.authorizeUrl);
+        setIsChatGptOAuthBusy(false);
+      }
     } catch (err) {
       setIsChatGptOAuthBusy(false);
       toast.error(getErrorMessage(err, '無法啟動 Sign in with ChatGPT 授權流程'));
@@ -456,6 +565,8 @@ export function AiSettingsPage() {
     setIsOAuthBusy(true);
     try {
       const { verifier, challenge } = await generatePkcePair();
+      // 沒走完的 ChatGPT 登入要清掉，否則 OpenRouter 的回呼會被當成 ChatGPT 的
+      sessionStorage.removeItem(CHATGPT_OAUTH_STORAGE_KEY);
       sessionStorage.setItem(PKCE_STORAGE_KEY, verifier);
       const callbackUrl = `${window.location.origin}${window.location.pathname}`;
       const authUrl = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(
@@ -794,6 +905,22 @@ export function AiSettingsPage() {
                   一鍵連結 OpenRouter
                 </Button>
               </div>
+
+              {chatGptAuthorizeUrl && (
+                <ChatGptPasteForm
+                  key={chatGptAuthorizeUrl}
+                  authorizeUrl={chatGptAuthorizeUrl}
+                  onSubmit={(params) => {
+                    setChatGptAuthorizeUrl(null);
+                    // 交給上面處理 OAuth 回呼的 effect：驗 state、換憑證、清掉網址參數
+                    setSearchParams(params, { replace: true });
+                  }}
+                  onCancel={() => {
+                    setChatGptAuthorizeUrl(null);
+                    sessionStorage.removeItem(CHATGPT_OAUTH_STORAGE_KEY);
+                  }}
+                />
+              )}
             </CardContent>
           </Card>
 

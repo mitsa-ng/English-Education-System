@@ -19,6 +19,7 @@ class _DummyResponse:
         self.status_code = status_code
         self._payload = payload
         self.text = json.dumps(payload)
+        self.content = self.text.encode()
 
     def json(self) -> Dict[str, Any]:
         return self._payload
@@ -27,6 +28,14 @@ class _DummyResponse:
         if self.status_code >= 400:
             err = requests.HTTPError(f"{self.status_code} error", response=self)  # type: ignore[arg-type]
             raise err
+
+
+def _sse(*events: Dict[str, Any]) -> _DummyResponse:
+    res = _DummyResponse(200, {})
+    res.content = "".join(
+        f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n" for e in events
+    ).encode()
+    return res
 
 
 @pytest.mark.parametrize(
@@ -170,18 +179,10 @@ def test_chatgpt_oauth_responses_api_and_probe(monkeypatch: pytest.MonkeyPatch) 
         captured["url"] = url
         captured["headers"] = headers or {}
         captured["json"] = json or {}
-        return _DummyResponse(
-            200,
-            {
-                "output": [
-                    {
-                        "type": "message",
-                        "content": [
-                            {"type": "output_text", "text": '[{"original":"go","type":"grammar","suggestion":"goes"}]'}
-                        ],
-                    }
-                ]
-            },
+        return _sse(
+            {"type": "response.output_text.delta", "delta": '[{"original":"go","type":"grammar",'},
+            {"type": "response.output_text.delta", "delta": '"suggestion":"goes"}]'},
+            {"type": "response.completed", "response": {}},
         )
 
     monkeypatch.setattr(pipeline, "check_ollama", lambda: False)
@@ -203,18 +204,44 @@ def test_chatgpt_oauth_responses_api_and_probe(monkeypatch: pytest.MonkeyPatch) 
     assert res.status_code == 200, res.text
     assert captured["url"] == "https://api.openai.com/v1/responses"
     assert captured["headers"]["Authorization"] == "Bearer oauth-access-token-123"
-    assert "instructions" in captured["json"] and "input" in captured["json"]
+    sent = captured["json"]
+    assert sent["store"] is False and sent["stream"] is True and "max_output_tokens" not in sent
+    assert "instructions" in sent and sent["input"][0]["role"] == "user"
     assert res.json()["errors"][0]["suggestion"] == "goes"
 
-    # test-connection probe uses max_output_tokens >= 16 and never leaks token
+    # test-connection probe never leaks token
     probe = client.post(
         "/internal/test-connection",
         json={"llmConfig": {"provider": "chatgpt_oauth", "apiKey": "oauth-access-token-123", "model": "gpt-4o-mini"}},
     )
     assert probe.status_code == 200
     assert probe.json()["ok"] is True
-    assert captured["json"]["max_output_tokens"] == 16
     assert "oauth-access-token-123" not in probe.text
+
+
+@pytest.mark.parametrize(
+    "last_event,expected,calls",
+    [
+        ({"type": "response.failed", "response": {"error": {"code": "subscription_sharing_usage_limit_exceeded"}}}, "使用上限", 1),
+        ({"type": "response.failed", "response": {"error": None}}, "沒有完成", 2),
+        ({"type": "response.incomplete", "response": {}}, "沒有完成", 1),
+        ({"type": "response.output_text.delta", "delta": "斷線"}, "沒有完成", 2),
+    ],
+)
+def test_chatgpt_oauth_unfinished_stream_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, last_event: Dict[str, Any], expected: str, calls: int
+) -> None:
+    sent = []
+    monkeypatch.setattr(llm_providers, "RETRY_DELAY_SECONDS", 0)
+    monkeypatch.setattr(
+        requests,
+        "post",
+        lambda *a, **k: sent.append(1) or _sse({"type": "response.output_text.delta", "delta": "一半"}, last_event),
+    )
+    cfg = llm_providers.resolve_llm_config({"provider": "chatgpt_oauth", "apiKey": "k"})
+    with pytest.raises(llm_providers.ProviderRequestError, match=expected):
+        llm_providers._call_provider_chat(cfg, "SYS", "hi")
+    assert len(sent) == calls
 
 
 @pytest.mark.parametrize("status,expected", [(429, "請等幾分鐘再試"), (402, "額度"), (410, "已停用"), (503, "暫時故障"), (418, "換一個模型")])

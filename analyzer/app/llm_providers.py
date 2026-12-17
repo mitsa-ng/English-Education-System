@@ -14,6 +14,7 @@ llm_providers.py — 多 AI 供應商 HTTP 介面（使用既有 requests，零�
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
@@ -69,6 +70,8 @@ _STATUS_MESSAGES: Dict[int, str] = {
     429: "AI 服務目前太忙，或已達使用上限。請等幾分鐘再試；如果一直發生，請到「AI 設定」換一個模型。",
 }
 
+_STREAM_UNFINISHED = "AI 服務沒有完成這次的回覆，請稍後再試，或到「AI 設定」換一個模型。"
+
 
 def describe_request_error(exc: requests.RequestException) -> str:
     """把供應商的 HTTP / 連線錯誤轉成使用者看得懂、知道下一步的說明。"""
@@ -120,6 +123,30 @@ def resolve_llm_config(llm_config: Optional[Dict[str, Any]], model_override: Opt
 
 
 RETRY_DELAY_SECONDS = 8
+
+
+def _read_responses_stream(body: str, model: str) -> str:
+    """取出 Responses API 串流的文字；只有收到 response.completed 才算成功。"""
+    parts: List[str] = []
+    for line in body.split("\n"):
+        if not line.startswith("data:"):
+            continue
+        try:
+            event = json.loads(line[5:])
+        except ValueError:
+            continue
+        kind = event.get("type") if isinstance(event, dict) else None
+        if kind == "response.output_text.delta":
+            parts.append(str(event.get("delta") or ""))
+        elif kind == "response.completed":
+            return "".join(parts)
+        elif kind in ("response.failed", "response.incomplete", "error"):
+            code = ((event.get("response") or {}).get("error") or event).get("code")
+            logger.warning("AI provider stream %s provider=chatgpt_oauth model=%s code=%s", kind, model, code)
+            if code == "subscription_sharing_usage_limit_exceeded":
+                raise ProviderRequestError(_STATUS_MESSAGES[429])
+            raise ProviderRequestError(_STREAM_UNFINISHED, retryable=kind != "response.incomplete")
+    raise ProviderRequestError(_STREAM_UNFINISHED, retryable=True)
 
 
 def _call_provider_chat(cfg: Dict[str, Any], system_prompt: str, user_prompt: str, max_tokens: int = 2048, timeout: int = 90) -> str:
@@ -217,23 +244,16 @@ def _call_provider_once(cfg: Dict[str, Any], system_prompt: str, user_prompt: st
                 json={
                     "model": model,
                     "instructions": system_prompt,
-                    "input": user_prompt,
-                    "max_output_tokens": max(16, max_tokens),
+                    "input": [{"role": "user", "content": user_prompt}],
+                    # ChatGPT 訂閱額度只收 store=false、stream=true，且不接受 max_output_tokens 與 temperature
+                    # shortcut: 串流時 timeout 只管兩段資料的間隔，總時間由 backend 的 270 秒上限把關，常逾時再加總時限
+                    "store": False,
+                    "stream": True,
                 },
                 timeout=timeout,
             )
             resp.raise_for_status()
-            data = resp.json()
-            if isinstance(data.get("output_text"), str) and data["output_text"]:
-                return data["output_text"]
-            parts: List[str] = []
-            for item in data.get("output") or []:
-                if not isinstance(item, dict):
-                    continue
-                for block in item.get("content") or []:
-                    if isinstance(block, dict) and isinstance(block.get("text"), str):
-                        parts.append(block["text"])
-            return "".join(parts)
+            return _read_responses_stream(resp.content.decode("utf-8"), model)
 
         if provider == "gemini":
             url = f"{base_url}/models/{model}:generateContent"
@@ -357,8 +377,7 @@ def test_provider_connection(llm_config: Optional[Dict[str, Any]]) -> Dict[str, 
                 "message": msg,
             }
 
-        probe_tokens = 16 if cfg["provider"] == "chatgpt_oauth" else 8
-        _call_provider_once(cfg, "You are a connectivity check.", "Reply with OK.", max_tokens=probe_tokens, timeout=15)
+        _call_provider_once(cfg, "You are a connectivity check.", "Reply with OK.", max_tokens=8, timeout=15)
         latency_ms = int((time.perf_counter() - started) * 1000)
         return {
             "ok": True,

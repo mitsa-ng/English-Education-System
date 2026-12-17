@@ -224,6 +224,63 @@ describe('AiSettingsPage', () => {
     sessionStorage.clear();
   });
 
+  it('on a public site, sends the loopback redirect and finishes with the pasted callback URL', async () => {
+    const user = userEvent.setup();
+    vi.mocked(aiSettingsApi.get).mockResolvedValue(DEFAULT_OLLAMA_CONFIG);
+    vi.mocked(aiSettingsApi.startChatGptOAuth).mockResolvedValue({
+      authorizeUrl: 'https://auth.openai.com/api/accounts/authorize?x=1',
+      extAgentHostId: 'host-uuid-1',
+      clientId: 'dynamic_agent_client',
+    });
+    vi.mocked(aiSettingsApi.exchangeChatGptOAuth).mockResolvedValue({
+      ...OPENAI_CONFIG,
+      provider: 'chatgpt_oauth',
+      authMethod: 'oauth_chatgpt',
+    });
+    const assignSpy = vi.fn();
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...window.location, origin: 'https://class.example.com', assign: assignSpy },
+    });
+
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: '使用 ChatGPT 帳號登入' }));
+    await user.click(await screen.findByRole('button', { name: '開啟 ChatGPT 登入頁' }));
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://auth.openai.com/api/accounts/authorize?x=1',
+      '_blank',
+      'noopener',
+    );
+    expect(assignSpy).not.toHaveBeenCalled();
+
+    const input = screen.getByLabelText(/貼上剛才複製的網址/);
+    await user.type(input, 'https://chatgpt.com/');
+    await user.click(screen.getByRole('button', { name: '完成登入' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('沒有登入結果');
+    expect(aiSettingsApi.exchangeChatGptOAuth).not.toHaveBeenCalled();
+
+    const { state } = vi.mocked(aiSettingsApi.startChatGptOAuth).mock.lastCall![0];
+    await user.clear(input);
+    await user.type(
+      input,
+      `http://127.0.0.1:1455/auth/callback?code=c-1&state=${state}&client_id=issued-1`,
+    );
+    await user.click(screen.getByRole('button', { name: '完成登入' }));
+
+    await waitFor(() => {
+      expect(aiSettingsApi.exchangeChatGptOAuth).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'c-1',
+          clientId: 'issued-1',
+          redirectUri: 'http://127.0.0.1:1455/auth/callback',
+        }),
+      );
+    });
+    expect(screen.queryByText('完成 ChatGPT 登入')).not.toBeInTheDocument();
+    openSpy.mockRestore();
+  });
+
   it('exchanges Sign in with ChatGPT OAuth callback code when state matches', async () => {
     vi.mocked(aiSettingsApi.get).mockResolvedValue(DEFAULT_OLLAMA_CONFIG);
     vi.mocked(aiSettingsApi.exchangeChatGptOAuth).mockResolvedValue({

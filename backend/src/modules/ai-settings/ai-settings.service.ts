@@ -262,7 +262,7 @@ export class AiSettingsService {
     let models: Array<{ id: string; name: string; isFree: boolean; contextLength?: number | null }> = [];
 
     try {
-      if (provider === 'openrouter' || provider === 'openai' || provider === 'custom' || provider === 'chatgpt_oauth') {
+      if (provider === 'openrouter' || provider === 'openai' || provider === 'custom') {
         const url = `${baseUrl}/models`;
         const headers: Record<string, string> = { Accept: 'application/json' };
         if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
@@ -302,6 +302,23 @@ export class AiSettingsService {
               contextLength: typeof item.context_length === 'number' ? item.context_length : null,
             };
           });
+      } else if (provider === 'chatgpt_oauth') {
+        const res = await fetch(`${baseUrl}/models`, {
+          headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey!}` },
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw AppException.badRequest(
+            ErrorCode.COMMON_VALIDATION_FAILED,
+            this.describeModelListError(provider, res.status),
+          );
+        }
+        const json = (await res.json()) as {
+          models?: Array<{ slug?: string; display_name?: string; visibility?: string }>;
+        };
+        models = (Array.isArray(json.models) ? json.models : [])
+          .filter((m): m is { slug: string; display_name?: string } => Boolean(m.slug) && m.visibility === 'list')
+          .map((m) => ({ id: m.slug, name: m.display_name || m.slug, isFree: false }));
       } else if (provider === 'anthropic') {
         const res = await fetch(`${baseUrl}/v1/models`, {
           headers: {
@@ -393,7 +410,8 @@ export class AiSettingsService {
     }
 
     const filtered = freeOnly ? models.filter((m) => m.isFree) : models;
-    filtered.sort((a, b) => Number(b.isFree) - Number(a.isFree) || a.id.localeCompare(b.id));
+    // ChatGPT 帳號的清單已由 OpenAI 排好，第一個就是建議的模型
+    if (provider !== 'chatgpt_oauth') filtered.sort((a, b) => Number(b.isFree) - Number(a.isFree) || a.id.localeCompare(b.id));
     return { provider, freeOnly, models: filtered };
   }
 
@@ -605,8 +623,8 @@ export class AiSettingsService {
         code: dto.code,
         code_verifier: dto.codeVerifier,
         redirect_uri: redirectUri,
+        resource: CHATGPT_OAUTH_RESOURCE,
         client_id: clientId,
-        ext_agent_host_id: extAgentHostId,
       }),
     );
 
@@ -643,7 +661,7 @@ export class AiSettingsService {
 
     const preset = PRESET_MAP.get('chatgpt_oauth')!;
     const model = dto.model?.trim() || (existing?.provider === 'chatgpt_oauth' ? existing.model : null) || preset.defaultModel;
-    const saved = await this.prisma.aiProviderConfig.upsert({
+    let saved = await this.prisma.aiProviderConfig.upsert({
       where: { userId },
       create: {
         userId,
@@ -668,7 +686,16 @@ export class AiSettingsService {
       },
     });
 
-    this.logger.log(`ChatGPT OAuth connected for user=${userId} model=${model}`);
+    // 每個 ChatGPT 帳號能用的模型不同，目前的不在清單裡就換成第一個；拿不到清單不影響登入
+    const available = await this.listModels(userId, { provider: 'chatgpt_oauth' }).catch(() => null);
+    if (available?.models.length && !available.models.some((m) => m.id === model)) {
+      saved = await this.prisma.aiProviderConfig.update({
+        where: { userId },
+        data: { model: available.models[0].id },
+      });
+    }
+
+    this.logger.log(`ChatGPT OAuth connected for user=${userId} model=${saved.model}`);
     return this.toSanitized(saved);
   }
 
@@ -745,8 +772,8 @@ export class AiSettingsService {
       new URLSearchParams({
         grant_type: 'refresh_token',
         refresh_token: blob.refreshToken,
+        resource: CHATGPT_OAUTH_RESOURCE,
         client_id: blob.clientId,
-        ...(blob.extAgentHostId ? { ext_agent_host_id: blob.extAgentHostId } : {}),
       }),
     );
     const nextAccess = typeof refreshed.access_token === 'string' ? refreshed.access_token.trim() : '';
@@ -799,9 +826,12 @@ export class AiSettingsService {
       this.logger.warn(
         `ChatGPT token endpoint HTTP ${response.status} grant=${params.get('grant_type')} client_id=${params.get('client_id')} body=${errText}`,
       );
+      // 免費帳號可以登入並按同意，但 OpenAI 會在換憑證這一步回 invalid_grant，不會說明原因
       throw AppException.badRequest(
         ErrorCode.COMMON_VALIDATION_FAILED,
-        'ChatGPT 授權沒有成功或已過期，請重新登入授權。',
+        params.get('grant_type') === 'authorization_code' && errText.includes('invalid_grant')
+          ? 'OpenAI 沒有核准這次連結。這個方式需要 ChatGPT Plus 或 Pro，免費帳號請改用 OpenRouter 或 API 金鑰。如果您是付費帳號，請再登入一次。'
+          : 'ChatGPT 授權沒有成功或已過期，請重新登入授權。',
       );
     }
     return (await response.json().catch(() => ({}))) as Record<string, unknown>;

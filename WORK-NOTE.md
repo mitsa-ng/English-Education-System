@@ -160,8 +160,8 @@
 - [x] 開發用 compose 的資料庫、儲存空間、後端連接埠只開放本機
 - [x] release workflow：加 arm64（Apple 晶片）、打包 english-class.zip 到 Release
 - [x] 實測：兩個全新的站從零啟動、註冊、上傳、切換來回，連續 3 輪；重啟保留資料；還原備份
-- 未測：Windows 啟動檔、release workflow 實際執行、真網域自動 HTTPS
-- 待處理：根目錄 Caddyfile 已無人使用，可刪；GHCR 套件第一次發布後要手動改成公開
+- 未測：Windows 啟動檔、真網域自動 HTTPS
+- 待處理：根目錄 Caddyfile 已無人使用，可刪
 - 待處理：雲端一鍵部署（Zeabur 範本）要等映像檔公開後，用真的帳號測過再提供
 
 # 2026-12-17 免費雲端架站（Render＋Supabase）
@@ -173,4 +173,5 @@
 - [x] 獨立檢查後修正：上傳轉送只准連到自己的儲存空間；下載類型只看副檔名（假 PDF 不會被當網頁執行）；同帳號一分鐘最多猜 10 次密碼、密碼運算排隊；沒有 OCR 時短頁 PDF 仍可 AI 批改
 - 測試環境：本機跑 Supabase 官方 storage-api 容器（檔案存本機），不是真的 Supabase 和 Render
 - 未測：真的 Render／Supabase 帳號、免費方案能否用現成映像檔、是否要求信用卡
-- 待處理：部署按鈕讀 main 分支的 `render.yaml`，合併後才能用；映像檔要先設成公開
+- [x] 發布 v1.0.0-beta.2：四個映像檔（amd64、arm64）不用登入就能下載，Release 附 english-class.zip。beta.1 因模擬建置 arm64 失敗，沒有發布
+- 待處理：部署按鈕讀 main 分支的 `render.yaml`，合併後才能用

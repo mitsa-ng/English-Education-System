@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { layoutsFor } from './questionLayouts';
+import { layoutsFor, SAMPLE_FILES } from './questionLayouts';
 import {
   formatQuestionText,
   keepQuestionIds,
@@ -127,7 +127,7 @@ describe('排版規範與範例檔', () => {
     (type) => {
       const layouts = layoutsFor(type);
       expect(layouts.length).toBeGreaterThan(1);
-      const sample = readFileSync(`public/templates/${type.toLowerCase()}-sample.txt`, 'utf8');
+      const sample = readFileSync(`public${SAMPLE_FILES[type]}.txt`, 'utf8');
       for (const text of [...layouts.map((l) => l.example), sample]) {
         const { article, questions } = type === 'READING' ? splitArticle(text) : { article: '', questions: text };
         const qs = parseQuestionsFor(type, questions);
@@ -146,7 +146,7 @@ describe('排版規範與範例檔', () => {
 
   it.each(['ESSAY', 'GENERAL'] as const)('%s 也有排版方式與範例檔', (type) => {
     expect(layoutsFor(type).length).toBeGreaterThan(0);
-    expect(readFileSync(`public/templates/${type.toLowerCase()}-sample.txt`, 'utf8')).toContain('評分標準');
+    expect(readFileSync(`public${SAMPLE_FILES[type]}.txt`, 'utf8')).toContain('評分標準');
   });
 
   it('選擇題的題組文章跟著下一題；沒有題號的舊寫法照樣讀得進來', () => {

@@ -118,5 +118,17 @@ export const QUESTION_LAYOUTS: QuestionLayout[] = [
   },
 ];
 
+/** 範例檔路徑，後面接 .docx 或 .txt。 */
+export const SAMPLE_FILES: Record<AssignmentType, string> = {
+  ESSAY: '/templates/essay-sample',
+  GENERAL: '/templates/general-sample',
+  MULTIPLE_CHOICE: '/templates/multiple_choice-sample',
+  SEMANTIC: '/templates/semantic-sample',
+  PRAGMATIC: '/templates/pragmatic-sample',
+  READING: '/templates/reading-sample',
+  LISTENING: '/templates/listening-sample',
+  EXAM: '/templates/exam-sample',
+};
+
 export const layoutsFor = (type: AssignmentType): QuestionLayout[] =>
   QUESTION_LAYOUTS.filter((l) => l.types.includes(type));

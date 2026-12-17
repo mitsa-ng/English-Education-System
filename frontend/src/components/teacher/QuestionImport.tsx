@@ -3,7 +3,7 @@ import { assignmentsApi } from '@/api';
 import { Button } from '@/components/common';
 import { getErrorMessage } from '@/components/teacher/teacherUtils';
 import type { AssignmentType } from '@/types/api';
-import { layoutsFor } from '@/utils/questionLayouts';
+import { layoutsFor, SAMPLE_FILES } from '@/utils/questionLayouts';
 import { ASSIGNMENT_TYPE_LABELS, isQuestionType } from '@/utils/questions';
 
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -35,7 +35,7 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
     type === 'READING'
       ? '系統會讀出文字，文章放進「閱讀文章」，題目放進「題目」'
       : `系統會讀出文字，放進${hasQuestions ? '題目欄' : '題目說明'}`;
-  const sample = `/templates/${type.toLowerCase()}-sample`;
+  const sample = SAMPLE_FILES[type];
   const sampleName = `${ASSIGNMENT_TYPE_LABELS[type]}範例`;
 
   const handlePick = async (e: React.ChangeEvent<HTMLInputElement>) => {

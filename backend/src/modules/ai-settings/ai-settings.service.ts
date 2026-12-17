@@ -29,6 +29,7 @@ const CHATGPT_OAUTH_SCOPE =
   'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
 const CHATGPT_REQUIRED_SCOPE = 'chatgpt.tokens.use.direct';
 const CHATGPT_DYNAMIC_CLIENT_ID = 'dynamic_agent_client';
+const GEMINI_API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
 interface ChatGptTokenBlob {
   accessToken: string;
@@ -92,7 +93,7 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
   {
     provider: 'gemini',
     label: 'Google Gemini API',
-    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    defaultBaseUrl: GEMINI_API_BASE_URL,
     defaultModel: 'gemini-3.5-flash-lite',
     requiresApiKey: true,
     supportsOAuth: false,
@@ -344,7 +345,8 @@ export class AiSettingsService {
             isFree: false,
           }));
       } else if (provider === 'gemini') {
-        const res = await fetch(`${baseUrl}/models?key=${encodeURIComponent(apiKey!)}`, {
+        // 網址固定：金鑰只送到 Google，不採用使用者填的 baseUrl
+        const res = await fetch(`${GEMINI_API_BASE_URL}/models?key=${encodeURIComponent(apiKey!)}`, {
           headers: { Accept: 'application/json' },
           signal: controller.signal,
         });

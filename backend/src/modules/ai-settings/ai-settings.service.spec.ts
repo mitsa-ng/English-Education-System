@@ -181,7 +181,7 @@ describe('AiSettingsService — 供應商設定、連線測試與 OpenRouter PKC
     expect((await connect()).model).toBe('google/gemma-4-31b-it:free');
   });
 
-  it('listModels：Gemini 用預設網址時路徑不重複 v1beta', async () => {
+  it('listModels：Gemini 固定向 Google 查詢，路徑不重複 v1beta', async () => {
     const { service } = makeHarness();
     global.fetch = jest.fn(async () => ({
       ok: true,
@@ -189,7 +189,7 @@ describe('AiSettingsService — 供應商設定、連線測試與 OpenRouter PKC
       json: async () => ({ models: [] }),
     })) as unknown as typeof fetch;
 
-    await service.listModels('u10', { provider: 'gemini', apiKey: 'k' });
+    await service.listModels('u10', { provider: 'gemini', apiKey: 'k', baseUrl: 'https://evil.example.com' });
     expect(global.fetch).toHaveBeenCalledWith(
       'https://generativelanguage.googleapis.com/v1beta/models?key=k',
       expect.anything(),

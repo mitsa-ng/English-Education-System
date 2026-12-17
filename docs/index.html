@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>英語教學輔助系統：免費開源的英文教室網站</title>
+<meta name="description" content="給英文老師的免費開源系統：出題、考試、批改作文、登記成績。老師自己架站，學生用手機就能交作業。">
+<meta property="og:title" content="英語教學輔助系統">
+<meta property="og:description" content="出題、考試、改作文，都在老師自己的網站。免費、開源。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mitsa-ng.github.io/English-Education-System/">
+<meta property="og:image" content="https://mitsa-ng.github.io/English-Education-System/images/dashboard.webp">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+<header class="top wrap">
+  <a class="brand" href="#main"><img src="images/icon.svg" alt="" width="36" height="36">英語教學輔助系統</a>
+  <nav aria-label="頁面導覽">
+    <a href="#screens">介面</a>
+    <a href="#cases">案例</a>
+    <a href="#samples">考卷範例</a>
+    <a href="#start">架站</a>
+    <a href="https://github.com/mitsa-ng/English-Education-System">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero wrap">
+  <div>
+    <h1>出題、考試、改作文，都在老師自己的網站</h1>
+    <p class="lead">給英文老師的免費開源系統。學生用手機就能交作業和考試，資料放在老師自己的帳號或電腦裡。</p>
+    <p class="actions">
+      <a class="button" href="https://github.com/mitsa-ng/English-Education-System#用免費雲端架站">照步驟架一個站</a>
+      <a href="#screens">先看實際畫面</a>
+    </p>
+  </div>
+  <figure class="sheet">
+    <div lang="en" class="essay">
+      <p>The person I admire most is my grandmother. <ruby>She live<rp> (</rp><rt>She lives</rt><rp>)</rp></ruby> in Tainan and <ruby>she have<rp> (</rp><rt>she has</rt><rp>)</rp></ruby> a small noodle shop near the train station. When I was a child, <ruby>I go<rp> (</rp><rt>I went</rt><rp>)</rp></ruby> there every summer.</p>
+      <p>Last year, <ruby>a old man<rp> (</rp><rt>an old man</rt><rp>)</rp></ruby> came to the shop but he forgot his wallet. My grandmother smiled and <ruby>give him<rp> (</rp><rt>gave him</rt><rp>)</rp></ruby> a big bowl of noodles for free. She said that <ruby>everyone have<rp> (</rp><rt>everyone has</rt><rp>)</rp></ruby> a bad day sometimes. The next week, the man came back and bringed her some flowers. I was very <ruby>moving<rp> (</rp><rt>moved</rt><rp>)</rp></ruby>.</p>
+    </div>
+    <figcaption>示範作文的前兩段，紅字是系統用 Qwen3.5 4B 模型分析的結果。它漏了 <span lang="en">bringed</span>，所以最後還是要老師看過。</figcaption>
+  </figure>
+</section>
+
+<section id="screens" class="wrap">
+  <h2>老師每天會用到的畫面</h2>
+  <p class="intro">以下都是系統的實際畫面。班級、人名和成績是為了示範編的。點圖片可以看大圖。</p>
+  <div class="shots">
+    <figure class="wide">
+      <a href="images/dashboard.webp"><img src="images/dashboard.webp" width="1600" height="1000" loading="lazy" alt="教師工作台：進行中班級、學生人數、作業總數、待批改作業，下方是各功能入口"></a>
+      <figcaption><strong>教師首頁</strong>打開就看到還有幾份要改。</figcaption>
+    </figure>
+    <figure>
+      <a href="images/exams.webp"><img src="images/exams.webp" width="1600" height="1188" loading="lazy" alt="大型考試頁：左邊是考試，右邊列出每位學生的作答狀態"></a>
+      <figcaption><strong>大型考試</strong>誰還沒考、誰在作答、誰交卷了，都在同一頁。需要的學生可以個別延長時間。</figcaption>
+    </figure>
+    <figure>
+      <a href="images/gradebook.webp"><img src="images/gradebook.webp" width="1600" height="1188" loading="lazy" alt="成績簿：平時作業 40%、單字小考 20%、段考 40%，每位學生的加權總分"></a>
+      <figcaption><strong>成績簿</strong>設好各項比重，總分自動算好，可以匯出 CSV 用 Excel 打開。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="phones">
+  <div class="wrap">
+    <div>
+      <h2>學生拿手機就能考試</h2>
+      <p>用老師給的網址和邀請碼加入班級，不用另外裝 App。</p>
+      <p>考試時答案會自動存檔。斷線或當機，重新打開同一份考試就能接著寫，時間到會自動交卷。</p>
+      <p>老師發還之後，分數和評語會出現在學生的提交紀錄。</p>
+    </div>
+    <img src="images/phone-exam-rules.webp" width="780" height="1688" loading="lazy" alt="手機上的考試說明：開始與結束時間、作答時間 45 分鐘，以及開始作答按鈕">
+    <img src="images/phone-exam.webp" width="780" height="1688" loading="lazy" alt="手機上的作答畫面：剩餘時間、已作答題數，以及選擇題">
+    <img src="images/phone-feedback.webp" width="780" height="1688" loading="lazy" alt="手機上的批改結果：92 分、老師的評語和作文原文">
+  </div>
+</section>
+
+<section id="cases" class="wrap">
+  <h2>三個教學案例</h2>
+  <p class="intro">用虛構的「八年三班」示範，從老師的需求走到學生收到結果。</p>
+
+  <article class="case">
+    <div>
+      <h3>段考：Word 考卷直接變成線上考試</h3>
+      <p>林老師手上有一份打好的 Word 考卷，想讓全班用手機考，選擇題不想自己對答案。</p>
+      <ol>
+        <li>在「大型考試」按「新增考試」，上傳 Word 檔。</li>
+        <li>系統把題目、選項、答案和配分讀出來，老師對照原檔檢查。</li>
+        <li>設定開放時間和 45 分鐘作答時間，發布給全班。</li>
+        <li>閱讀較慢的學生，用「個別延長時間」多給 20 分鐘。</li>
+        <li>收卷後選擇題自動計分，老師只改問答題，再一次發還全班。</li>
+      </ol>
+    </div>
+    <a href="images/exam-form.webp"><img src="images/exam-form.webp" width="1200" height="1447" loading="lazy" alt="建立新考試：已讀入 exam-sample.docx，下方逐題列出選項數、答案和配分"></a>
+  </article>
+
+  <article class="case flip">
+    <div>
+      <h3>作文：先讓 AI 圈出錯誤，老師專心寫評語</h3>
+      <p>全班交了「A Person I Admire」。老師想把時間留給內容和結構，不想每篇都從動詞時態開始圈。</p>
+      <ol>
+        <li>在「批改工作區」選一位學生，左邊是作文原文。</li>
+        <li>按「執行 AI 分析」，錯誤會標在原文上，旁邊逐條列出建議。</li>
+        <li>老師對照原文檢查。AI 會漏掉，也會看錯，分數由老師決定。</li>
+        <li>寫好評語，按「發還給學生」。</li>
+      </ol>
+    </div>
+    <a href="images/grading.webp"><img src="images/grading.webp" width="1600" height="1681" loading="lazy" alt="批改工作區：左邊是學生作文，右邊是評分、評語和 AI 列出的錯誤"></a>
+  </article>
+
+  <article class="case">
+    <div>
+      <h3>公告：說一句話，AI 寫好放進表單</h3>
+      <p>段考快到了，老師要把範圍和注意事項通知全班。</p>
+      <ol>
+        <li>在「AI 助教」說要公告什麼，例如考試範圍、時間和要帶的東西。</li>
+        <li>不滿意就繼續說要怎麼改，或按「重新產生」。</li>
+        <li>按「放進『公告』」，標題和內容會填好在公告表單裡。</li>
+        <li>老師檢查、修改，再自己按發布。AI 不會替老師發布。</li>
+      </ol>
+    </div>
+    <a href="images/ai-chat.webp"><img src="images/ai-chat.webp" width="1600" height="1188" loading="lazy" alt="AI 助教對話：老師要求寫段考公告，AI 回覆標題和內容，上方有「放進公告」按鈕"></a>
+  </article>
+  <p class="note">作業、考試、教材說明、評語和班級資料也能用同樣的方式放進表單。AI 出的題目一定要自己檢查，尤其是答案和配分。AI 功能要先在「AI 服務設定」連結一個 AI 服務，有免費方案可以選。不連結也能出題、考試、自動計分和登記成績。送給 AI 的內容會到那家服務，請不要放學生的個人資料。</p>
+</section>
+
+<section id="samples" class="samples">
+  <div class="wrap">
+    <h2>考卷照平常的寫法就讀得進去</h2>
+    <p class="intro">題目加題號，選項寫 (A) (B)，答案和配分各寫一行。從 Word 複製貼上也可以。</p>
+    <div class="pair">
+      <figure>
+        <figcaption>老師的考卷</figcaption>
+<pre tabindex="0" aria-label="考卷範例文字">1. She ____ to school by bus every day.
+(A) go (B) goes (C) going (D) gone
+答案: B
+配分: 10
+
+第三部分：閱讀測驗
+
+The library opens at nine and closes at six.
+On Sundays it closes two hours earlier.
+Students can borrow five books at a time.
+
+5. What time does the library close on Sundays?
+(A) Three
+(B) Four
+(C) Five
+(D) Six
+答案: B
+配分: 20
+
+7. Do you like to study in a library?
+Give one reason.
+參考答案: Any clear opinion with one reason.
+配分: 20</pre>
+      </figure>
+      <figure>
+        <figcaption>系統讀到的題目</figcaption>
+        <dl>
+          <div><dt>第 1 題</dt><dd>選擇題，4 個選項，答案 B，10 分。交卷後自動計分。</dd></div>
+          <div><dt>第 5 題</dt><dd>選擇題，前面帶一篇文章，答案 B，20 分。沒有題號的段落會當成題組文章。</dd></div>
+          <div><dt>第 7 題</dt><dd>問答題，20 分，由老師批改。參考答案只有老師看得到。</dd></div>
+        </dl>
+      </figure>
+    </div>
+    <h3>下載範例檔</h3>
+    <ul class="files">
+      <li><span>大型考試</span><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/exam-sample.docx" aria-label="大型考試範例 Word 檔">Word</a><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/exam-sample.txt" aria-label="大型考試範例文字檔">文字檔</a></li>
+      <li><span>英文作文</span><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/essay-sample.docx" aria-label="英文作文範例 Word 檔">Word</a><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/essay-sample.txt" aria-label="英文作文範例文字檔">文字檔</a></li>
+      <li><span>選擇題</span><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/multiple_choice-sample.docx" aria-label="選擇題範例 Word 檔">Word</a><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/multiple_choice-sample.txt" aria-label="選擇題範例文字檔">文字檔</a></li>
+      <li><span>閱讀素養題</span><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/reading-sample.docx" aria-label="閱讀素養題範例 Word 檔">Word</a><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/reading-sample.txt" aria-label="閱讀素養題範例文字檔">文字檔</a></li>
+      <li><span>聽力作業</span><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/listening-sample.docx" aria-label="聽力作業範例 Word 檔">Word</a><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/listening-sample.txt" aria-label="聽力作業範例文字檔">文字檔</a></li>
+      <li><span>語意題</span><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/semantic-sample.docx" aria-label="語意題範例 Word 檔">Word</a><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/semantic-sample.txt" aria-label="語意題範例文字檔">文字檔</a></li>
+      <li><span>語用題</span><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/pragmatic-sample.docx" aria-label="語用題範例 Word 檔">Word</a><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/pragmatic-sample.txt" aria-label="語用題範例文字檔">文字檔</a></li>
+      <li><span>一般作業</span><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/general-sample.docx" aria-label="一般作業範例 Word 檔">Word</a><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/general-sample.txt" aria-label="一般作業範例文字檔">文字檔</a></li>
+    </ul>
+  </div>
+</section>
+
+<section id="start" class="wrap">
+  <h2>架一個自己的站</h2>
+  <p class="intro">兩種方式都免費，都不用寫程式。第一個註冊的人就是這個站的老師，所以架好要馬上註冊。</p>
+  <div class="table">
+  <table>
+    <thead><tr><td></td><th scope="col">免費雲端</th><th scope="col">自己的電腦</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">學生在家能不能連</th><td>可以</td><td>要在同一個 Wi-Fi</td></tr>
+      <tr><th scope="row">電腦要一直開著</th><td>不用</td><td>要</td></tr>
+      <tr><th scope="row">讀照片和掃描檔</th><td>不行</td><td>可以</td></tr>
+      <tr><th scope="row">正式考試</th><td>不建議，免費主機比較慢</td><td>可以，電腦不能睡眠</td></tr>
+      <tr><th scope="row">備份</th><td>老師每週按一次下載</td><td>每天自動存，保留 7 天</td></tr>
+      <tr><td></td>
+        <td><a href="https://github.com/mitsa-ng/English-Education-System#用免費雲端架站">看免費雲端的步驟</a></td>
+        <td><a href="https://github.com/mitsa-ng/English-Education-System/blob/main/deploy/README.md">看自己電腦的步驟</a></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="thanks">感謝點造創意股份有限公司 張庭嘉贊助</p>
+    <p>以 <a href="https://github.com/mitsa-ng/English-Education-System/blob/main/LICENSE">MIT 授權</a>開源。作文批改引擎來自 <a href="https://github.com/mitsa-ng/Project-EAT">Project-EAT</a>。<a href="https://github.com/mitsa-ng/English-Education-System/issues">回報問題</a></p>
+  </div>
+</footer>
+</body>
+</html>

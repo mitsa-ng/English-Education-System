@@ -239,3 +239,9 @@
 - 最新版由瀏覽器向 GitHub 查（雲端主機共用對外位址，未登入的查詢次數容易用完），條件要和 release.yml 掛 latest 的規則一致
 - 查不到最新版、備份失敗、離開首頁，都不會更新
 - 未測：真的 Render 服務換版（只確認 Render 會拒絕不存在的服務，成功的回覆是模擬的）
+
+# 2026-12-18 專案介紹網頁與 README 圖文
+- [x] `docs/index.html`＋`docs/site.css`＋`docs/images/`，GitHub Pages 從 `main` 的 `/docs` 發布，不需要建置；配色沿用 `frontend/DESIGN.md`
+- [x] 截圖來自隔離的示範站（1.0.0-beta.7、虛構的班級），AI 結果由 Qwen3.5 4B 實際產生，沒有手寫；介面改版時要重拍
+- 待處理：Ollama 上會先思考的模型，思考就用完 2048 token 時回覆是空的，作文分析會顯示「0 個錯誤」而不是失敗（`analyzer/app/llm_providers.py` 的 `_call_provider_once` 沒看 `done_reason`；實測 qwen3.5:4b）
+- 待處理：AI 助教的對話名稱較長時，桌面版「重新命名」「刪除」按鈕被推到清單外面，看不到也點不到（`AiChatPage.tsx` 的 `#chat-list`）

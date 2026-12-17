@@ -116,6 +116,11 @@ export interface ExtractTextOutput {
   imageCount: number;
 }
 
+export interface ChatInput {
+  messages: { role: 'user' | 'assistant'; content: string }[];
+  llmConfig?: LlmConfigPayload;
+}
+
 export interface EngineHealth {
   ollama: 'reachable' | 'unreachable';
   model: string;
@@ -132,6 +137,13 @@ export interface AnalysisEngine {
   extractText?(file: ExtractTextInput): Promise<ExtractTextOutput>;
   testConnection?(llmConfig: LlmConfigPayload): Promise<TestConnectionResult>;
   assistQuestions?(input: QuestionAssistInput): Promise<QuestionAssistOutput>;
+  /** 逐段送出回覆與思考過程；signal 中止時回傳已收到的部分。 */
+  chat?(input: ChatInput, onEvent: (event: ChatEvent) => void, signal: AbortSignal): Promise<{ reply: string }>;
 }
 
+export type ChatEvent = { type: 'delta' | 'thinking'; text: string };
+
 export class AnalysisEngineUnavailableError extends Error {}
+
+/** 連不上分析服務或中途斷線（通常是它在重新啟動），和 AI 供應商的錯誤分開，可以等它回來再試。 */
+export class AnalysisEngineLostError extends AnalysisEngineUnavailableError {}

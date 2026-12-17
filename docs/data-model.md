@@ -15,7 +15,8 @@ User ──1:N── RefreshToken
  │
  ├──1:N── Announcement（班級公告）
  │        Class ──1:N── Material（班級教材）──1:N── Attachment
- └──1:N── Notification（個人通知）
+ ├──1:N── Notification（個人通知）
+ └──1:N── AiChat（教師 AI 助教對話）──1:N── AiChatMessage
 ```
 
 ## 2. 對原規劃書的設計修正
@@ -128,6 +129,10 @@ PENDING ──backend 呼叫 sidecar──▶ PROCESSING ──成功──▶ C
 | AssignmentGroup | 重新分組時實刪；已繳交的組別保留 |
 | 檔案物件 | 隨擁有者刪除時由 storage service 非同步清理 MinIO |
 
+### 2.7 AiChat / AiChatMessage
+
+教師與 AI 助教的對話，實刪（刪 `AiChat` 串聯刪訊息，刪使用者也串聯）。問題一送出就寫入（新對話同時建立），回答寫完或被停止才補上，所以可能有還沒得到回答的 `USER`；送給 AI 的歷史只取有回答的問答。重新產生或修改問題只限最後一題，新的回答寫好才在同一個 transaction 換上，舊的問答留在該則 `USER` 的 `versions`（`[{question, answer}]`），`version` 是目前選的那一版，兩則訊息的 `content` 一律等於選中的版本。以 `createdAt` 排序，回答一定晚於問題。正在寫的文字記在 backend 的記憶體；`AiChat.pending` 記下正在回答哪一題，後端重新啟動後接著寫 10 分鐘內開始的。`AiChatMessage.files` 只存教師附的 `[{name, text}]`（檔案轉出的文字，不存原始檔），讀取對話時只回檔名。
+
 ## 6. 分析計算層（進步趨勢，不落庫）
 
 進步趨勢與前後測統計**不新增任何資料表**，由既有資料即時彙算（API 見 openapi.yaml Analytics 標籤）：
@@ -143,3 +148,4 @@ PENDING ──backend 呼叫 sidecar──▶ PROCESSING ──成功──▶ C
 - `Submission(studentId, status)` / `Submission @@unique(assignmentId, studentId)`：教師批改佇列與學生「我的提交」。
 - `AnalysisResult(submissionId, createdAt)`：取最新分析結果。
 - `Notification(userId, readAt)`：未讀通知計數。
+- `AiChat(userId, updatedAt)`：對話列表（最近更新在前）；`AiChatMessage(chatId, createdAt)`：依序讀出訊息。

@@ -18,10 +18,11 @@ import json
 import logging
 import os
 import time
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 from urllib.parse import urlparse
 
 import requests
+from urllib3.exceptions import ReadTimeoutError
 
 from .language_prompts import DEFAULT_LANGUAGE, get_system_prompt, normalize as normalize_language
 from .nlp_engine import NLPEngine
@@ -60,17 +61,17 @@ class ProviderRequestError(Exception):
 
 
 _STATUS_MESSAGES: Dict[int, str] = {
-    401: "AI 服務的 API 金鑰無效或已過期，請到「AI 設定」更新金鑰。",
-    402: "AI 服務的額度已用完，請先儲值，或到「AI 設定」換一個服務或模型。",
-    403: "這組 API 金鑰沒有權限使用目前的模型，請到「AI 設定」換一個模型或金鑰。",
-    404: "目前設定的 AI 模型已停用，或你的帳號不能使用，請到「AI 設定」換一個模型。",
-    408: "AI 服務回應太久。請稍後再試，或到「AI 設定」換一個較快的模型。",
-    410: "目前設定的 AI 模型已停用，或你的帳號不能使用，請到「AI 設定」換一個模型。",
+    401: "AI 服務的 API 金鑰無效或已過期，請到「AI 服務設定」更新金鑰。",
+    402: "AI 服務的額度已用完，請先儲值，或到「AI 服務設定」換一個服務或模型。",
+    403: "這組 API 金鑰沒有權限使用目前的模型，請到「AI 服務設定」換一個模型或金鑰。",
+    404: "目前設定的 AI 模型已停用，或你的帳號不能使用，請到「AI 服務設定」換一個模型。",
+    408: "AI 服務回應太久。請稍後再試，或到「AI 服務設定」換一個較快的模型。",
+    410: "目前設定的 AI 模型已停用，或你的帳號不能使用，請到「AI 服務設定」換一個模型。",
     413: "內容太長，AI 服務無法一次處理，請縮短內容或換一個模型。",
-    429: "AI 服務目前太忙，或已達使用上限。請等幾分鐘再試；如果一直發生，請到「AI 設定」換一個模型。",
+    429: "AI 服務目前太忙，或已達使用上限。請等幾分鐘再試；如果一直發生，請到「AI 服務設定」換一個模型。",
 }
 
-_STREAM_UNFINISHED = "AI 服務沒有完成這次的回覆，請稍後再試，或到「AI 設定」換一個模型。"
+_STREAM_UNFINISHED = "AI 服務沒有完成這次的回覆，請稍後再試，或到「AI 服務設定」換一個模型。"
 
 
 def describe_request_error(exc: requests.RequestException) -> str:
@@ -81,10 +82,11 @@ def describe_request_error(exc: requests.RequestException) -> str:
             return _STATUS_MESSAGES[status]
         if status >= 500:
             return "AI 服務暫時故障，請稍後再試。"
-        return "AI 服務無法處理這次的要求，請到「AI 設定」確認模型設定，或換一個模型。"
-    if isinstance(exc, requests.Timeout):
-        return "AI 服務回應太久。請稍後再試，或到「AI 設定」換一個較快的模型。"
-    return "連不上 AI 服務，請稍後再試，或到「AI 設定」確認服務網址。"
+        return "AI 服務無法處理這次的要求，請到「AI 服務設定」確認模型設定，或換一個模型。"
+    # 串流讀到一半逾時，requests 會包成 ConnectionError
+    if isinstance(exc, requests.Timeout) or isinstance(next(iter(exc.args), None), ReadTimeoutError):
+        return "AI 服務回應太久。請稍後再試，或到「AI 服務設定」換一個較快的模型。"
+    return "連不上 AI 服務，請稍後再試，或到「AI 服務設定」確認服務網址。"
 
 
 def _validate_base_url(url: str) -> str:
@@ -125,10 +127,9 @@ def resolve_llm_config(llm_config: Optional[Dict[str, Any]], model_override: Opt
 RETRY_DELAY_SECONDS = 8
 
 
-def _read_responses_stream(body: str, model: str) -> str:
-    """取出 Responses API 串流的文字；只有收到 response.completed 才算成功。"""
-    parts: List[str] = []
-    for line in body.split("\n"):
+def _read_responses_stream(lines: Iterable[str], model: str) -> Iterator[str]:
+    """逐段取出 Responses API 串流的文字；只有收到 response.completed 才算成功。"""
+    for line in lines:
         if not line.startswith("data:"):
             continue
         try:
@@ -137,9 +138,9 @@ def _read_responses_stream(body: str, model: str) -> str:
             continue
         kind = event.get("type") if isinstance(event, dict) else None
         if kind == "response.output_text.delta":
-            parts.append(str(event.get("delta") or ""))
+            yield str(event.get("delta") or "")
         elif kind == "response.completed":
-            return "".join(parts)
+            return
         elif kind in ("response.failed", "response.incomplete", "error"):
             code = ((event.get("response") or {}).get("error") or event).get("code")
             logger.warning("AI provider stream %s provider=chatgpt_oauth model=%s code=%s", kind, model, code)
@@ -147,6 +148,131 @@ def _read_responses_stream(body: str, model: str) -> str:
                 raise ProviderRequestError(_STATUS_MESSAGES[429])
             raise ProviderRequestError(_STREAM_UNFINISHED, retryable=kind != "response.incomplete")
     raise ProviderRequestError(_STREAM_UNFINISHED, retryable=True)
+
+
+def _provider_error(exc: requests.RequestException, cfg: Dict[str, Any]) -> ProviderRequestError:
+    """記下供應商的原始錯誤（遮掉金鑰），轉成給使用者看的錯誤。"""
+    if not isinstance(exc, requests.HTTPError):
+        logger.warning("AI provider unreachable provider=%s model=%s error=%s", cfg["provider"], cfg["model"], type(exc).__name__)
+        return ProviderRequestError(describe_request_error(exc))
+    status = exc.response.status_code if exc.response is not None else 0
+    detail = ""
+    if exc.response is not None:
+        try:
+            err_json = exc.response.json()
+            err_obj = err_json.get("error") if isinstance(err_json, dict) else None
+            if isinstance(err_obj, dict) and err_obj.get("message"):
+                detail = str(err_obj["message"])[:200]
+            elif isinstance(err_obj, str):
+                detail = err_obj[:200]
+            elif isinstance(err_json, dict):
+                detail = str(err_json.get("detail") or "")[:200]
+        except Exception:
+            detail = (exc.response.text or "")[:160]
+    if cfg["apiKey"]:
+        detail = detail.replace(cfg["apiKey"], "***")
+    logger.warning("AI provider error provider=%s model=%s status=%s detail=%s", cfg["provider"], cfg["model"], status, detail)
+    return ProviderRequestError(describe_request_error(exc), retryable=status == 429 or status >= 500)
+
+
+def _chat_request(cfg: Dict[str, Any], system_prompt: str, turns: List[Dict[str, str]], max_tokens: int) -> Tuple[str, Dict[str, str], Dict[str, Any]]:
+    """多輪對話的串流請求。不送 temperature：部分新模型不接受。"""
+    provider, base_url, model, api_key = cfg["provider"], cfg["baseUrl"], cfg["model"], cfg["apiKey"]
+    with_system = [{"role": "system", "content": system_prompt}, *turns]
+    bearer = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+    if provider == "ollama":
+        return (
+            base_url.removesuffix("/api/generate").removesuffix("/api/chat") + "/api/chat",
+            {},
+            # shortcut: 固定 16K（Ollama 預設只有幾千，會默默丟掉前文），教材更長時改成依內容長度決定
+            {"model": model, "messages": with_system, "stream": True, "options": {"num_predict": max_tokens, "num_ctx": 16384}},
+        )
+    if provider == "anthropic":
+        return (
+            base_url if base_url.endswith("/v1/messages") else f"{base_url}/v1/messages",
+            {"x-api-key": api_key, "anthropic-version": "2023-06-01"},
+            {"model": model, "max_tokens": max_tokens, "system": system_prompt, "messages": turns, "stream": True},
+        )
+    if provider == "chatgpt_oauth":
+        return (
+            base_url if base_url.endswith("/responses") else f"{base_url}/responses",
+            bearer,
+            # ChatGPT 訂閱額度只收 store=false，且不接受 max_output_tokens
+            {"model": model, "instructions": system_prompt, "input": turns, "store": False, "stream": True},
+        )
+    if provider == "gemini":
+        return (
+            f"{base_url}/models/{model}:streamGenerateContent?alt=sse",
+            {"x-goog-api-key": api_key},
+            {
+                "systemInstruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "model" if t["role"] == "assistant" else "user", "parts": [{"text": t["content"]}]} for t in turns],
+                "generationConfig": {"maxOutputTokens": max_tokens},
+            },
+        )
+    return (
+        base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions",
+        {**bearer, **({"X-Title": "English Education System"} if provider == "openrouter" else {})},
+        {
+            "model": model,
+            # OpenAI 的推理模型只收 max_completion_tokens；其他相容服務多半只認得 max_tokens
+            ("max_completion_tokens" if provider == "openai" else "max_tokens"): max_tokens,
+            "messages": with_system,
+            "stream": True,
+        },
+    )
+
+
+def _read_chat_event(provider: str, event: Dict[str, Any]) -> Tuple[str, str, Any]:
+    """一個串流事件裡的思考過程、文字與停止原因。"""
+    if provider == "ollama":
+        message = event.get("message") or {}
+        return str(message.get("thinking") or ""), str(message.get("content") or ""), event.get("done_reason")
+    if provider == "anthropic":
+        delta = event.get("delta") or {}
+        return str(delta.get("thinking") or ""), str(delta.get("text") or ""), delta.get("stop_reason")
+    if provider == "gemini":
+        candidate = (event.get("candidates") or [{}])[0]
+        parts = (candidate.get("content") or {}).get("parts") or []
+        return "", "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)), candidate.get("finishReason")
+    choice = (event.get("choices") or [{}])[0]
+    delta = choice.get("delta") or {}
+    # 推理模型的思考欄位：NVIDIA、DeepSeek 用 reasoning_content，OpenRouter、vLLM 用 reasoning
+    return str(delta.get("reasoning_content") or delta.get("reasoning") or ""), str(delta.get("content") or ""), choice.get("finish_reason")
+
+
+def stream_provider_chat(cfg: Dict[str, Any], system_prompt: str, turns: List[Dict[str, str]], max_tokens: int, timeout: int) -> Iterator[Tuple[str, str]]:
+    """逐段送出多輪對話的 (思考過程, 回覆)；timeout 是兩段資料之間最久等多久。到長度上限時，文字送完後丟錯誤。"""
+    provider = cfg["provider"]
+    url, headers, body = _chat_request(cfg, system_prompt, turns, max_tokens)
+    cut = False
+    try:
+        with requests.post(url, headers=headers, json=body, timeout=timeout, stream=True) as resp:
+            resp.raise_for_status()
+            # chunk_size=None：收到多少就處理多少，不等湊滿
+            lines = (raw.decode("utf-8", "replace") for raw in resp.iter_lines(chunk_size=None))
+            if provider == "chatgpt_oauth":
+                yield from (("", text) for text in _read_responses_stream(lines, cfg["model"]))
+                return
+            for line in lines:
+                try:
+                    event = json.loads(line.removeprefix("data:"))
+                except ValueError:
+                    continue  # 空行、「event: …」與結尾的 [DONE]
+                if not isinstance(event, dict):
+                    continue
+                if event.get("error"):
+                    logger.warning("AI provider stream error provider=%s model=%s", provider, cfg["model"])
+                    raise ProviderRequestError(_STREAM_UNFINISHED, retryable=True)
+                thinking, text, reason = _read_chat_event(provider, event)
+                cut = cut or reason in ("length", "max_tokens", "MAX_TOKENS")
+                if thinking or text:
+                    yield thinking, text
+    except requests.RequestException as exc:
+        raise _provider_error(exc, cfg) from exc
+    if cut:
+        raise ProviderRequestError("AI 寫到長度上限就停了，內容不完整。請 AI 接著寫，或一次少要一點。")
 
 
 def _call_provider_chat(cfg: Dict[str, Any], system_prompt: str, user_prompt: str, max_tokens: int = 2048, timeout: int = 90) -> str:
@@ -253,7 +379,7 @@ def _call_provider_once(cfg: Dict[str, Any], system_prompt: str, user_prompt: st
                 timeout=timeout,
             )
             resp.raise_for_status()
-            return _read_responses_stream(resp.content.decode("utf-8"), model)
+            return "".join(_read_responses_stream(resp.content.decode("utf-8").split("\n"), model))
 
         if provider == "gemini":
             url = f"{base_url}/models/{model}:generateContent"
@@ -278,28 +404,8 @@ def _call_provider_once(cfg: Dict[str, Any], system_prompt: str, user_prompt: st
             return "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict))
 
         raise ValueError(f"不支援的 AI 供應商：{provider}")
-    except requests.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else 0
-        detail = ""
-        if exc.response is not None:
-            try:
-                err_json = exc.response.json()
-                err_obj = err_json.get("error") if isinstance(err_json, dict) else None
-                if isinstance(err_obj, dict) and err_obj.get("message"):
-                    detail = str(err_obj["message"])[:200]
-                elif isinstance(err_obj, str):
-                    detail = err_obj[:200]
-                elif isinstance(err_json, dict):
-                    detail = str(err_json.get("detail") or "")[:200]
-            except Exception:
-                detail = (exc.response.text or "")[:160]
-        if api_key:
-            detail = detail.replace(api_key, "***")
-        logger.warning("AI provider error provider=%s model=%s status=%s detail=%s", provider, model, status, detail)
-        raise ProviderRequestError(describe_request_error(exc), retryable=status == 429 or status >= 500) from exc
     except requests.RequestException as exc:
-        logger.warning("AI provider unreachable provider=%s model=%s error=%s", provider, model, type(exc).__name__)
-        raise ProviderRequestError(describe_request_error(exc)) from exc
+        raise _provider_error(exc, cfg) from exc
 
 
 class ExternalLLMEngine:

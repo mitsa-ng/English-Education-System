@@ -29,6 +29,7 @@ import {
   getErrorMessage,
 } from '@/components/teacher/teacherUtils';
 import type { Announcement, ClassSummary, PaginationMeta } from '@/types/api';
+import { useFormDraft } from '@/utils/formDraft';
 
 export function AnnouncementsPage() {
   const toast = useToast();
@@ -52,6 +53,11 @@ export function AnnouncementsPage() {
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [isLoadingList, setIsLoadingList] = useState<boolean>(false);
   const [listError, setListError] = useState<string | null>(null);
+
+  useFormDraft(Boolean(selectedClassId), (draft) => {
+    setTitleInput(draft.title);
+    setBodyInput(draft.body);
+  });
 
   const selectedClass = classes.find((c) => c.id === selectedClassId) ?? null;
 

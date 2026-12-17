@@ -11,12 +11,13 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import Optional
+from typing import AsyncIterator, Optional
 
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.concurrency import iterate_in_threadpool
+from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import assist as assist_mod, extract, llm_providers, ocr_engine, pipeline
+from . import assist as assist_mod, chat as chat_mod, extract, llm_providers, ocr_engine, pipeline
 from .contracts import AnalyzeFileResponse, AnalyzeResponse, HealthResponse, TestConnectionResponse
 from .language_prompts import LANGUAGES
 
@@ -65,7 +66,7 @@ def ensure_language(language: str) -> None:
 
 def ensure_ollama() -> None:
     if not pipeline.check_ollama():
-        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", "目前沒有可用的 AI 服務，請先到「AI 設定」連結一個 AI 服務。", {"ollamaUrl": pipeline.OLLAMA_URL})
+        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", "目前沒有可用的 AI 服務，請先到「AI 服務設定」連結一個 AI 服務。", {"ollamaUrl": pipeline.OLLAMA_URL})
 
 
 @app.get("/internal/health", dependencies=[Depends(require_token)])
@@ -138,6 +139,55 @@ def assist(payload: dict) -> dict:
     except Exception as exc:  # noqa: BLE001
         logger.exception("assist failed")
         raise AnalyzerError(500, "ANALYZER_INTERNAL_ERROR", "AI 分析時發生問題，請稍後再試。") from exc
+
+
+@app.post("/internal/chat", dependencies=[Depends(require_token)])
+def chat(payload: dict) -> StreamingResponse:
+    payload = payload or {}
+    messages = payload.get("messages")
+    llm_config = payload.get("llmConfig")
+    if (
+        not isinstance(messages, list)
+        or not messages
+        or not all(
+            isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)
+            for m in messages
+        )
+        or messages[0]["role"] != "user"
+        or messages[-1]["role"] != "user"
+    ):
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "messages 必須為非空陣列，且第一則與最後一則都是 user")
+    if llm_config is not None and not isinstance(llm_config, dict):
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig 必須為物件")
+    if not pipeline._uses_custom_provider(llm_config):
+        ensure_ollama()
+    try:
+        turns = [{"role": m["role"], "content": m["content"]} for m in messages]
+        events = chat_mod.chat(turns, llm_config)
+        first = next(events)  # 等到第一段才開始回應，之前的錯誤才能用正確的狀態碼回報
+    except ValueError as exc:
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", str(exc)) from exc
+    except llm_providers.ProviderRequestError as exc:
+        raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("chat failed")
+        raise AnalyzerError(500, "ANALYZER_INTERNAL_ERROR", "AI 分析時發生問題，請稍後再試。") from exc
+
+    async def lines() -> AsyncIterator[str]:
+        try:
+            yield json.dumps(first) + "\n"
+            async for event in iterate_in_threadpool(events):
+                yield json.dumps(event) + "\n"
+            yield json.dumps({"done": True}) + "\n"
+        except llm_providers.ProviderRequestError as exc:  # 思考到一半就失敗
+            yield json.dumps({"error": str(exc)}) + "\n"
+        except Exception:  # noqa: BLE001 — 不回報的話 backend 會當成斷線，一直重新呼叫供應商
+            logger.exception("chat stream failed")
+            yield json.dumps({"error": "AI 回覆時發生問題，請再試一次。"}) + "\n"
+        finally:
+            events.close()  # 老師按停止時立刻斷開供應商，不再花額度
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
 @app.post("/internal/extract-text", dependencies=[Depends(require_token)])

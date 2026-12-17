@@ -114,6 +114,7 @@ model User {
   gradeEntries        GradeEntry[]      @relation("GradeRecorder")
   announcements       Announcement[]
   aiProviderConfig    AiProviderConfig?
+  aiChats             AiChat[]
 
   @@index([role])
 }
@@ -446,4 +447,44 @@ model AiProviderConfig {
   updatedAt      DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum AiChatRole {
+  USER
+  ASSISTANT
+}
+
+/// 教師與 AI 助教的對話。刪除為實刪，訊息一併刪除。
+model AiChat {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// 正在寫的回覆 {messageId, text, model, startedAt}；後端重啟後用它接著寫，沒有在寫是 null
+  pending Json?
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AiChatMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+/// 對話訊息：問題送出就寫入，回答寫完才補上，所以可能有還沒得到回答的 USER。
+/// files 只存 [{name, text}]（教師附的檔案文字，不存原始檔）。
+model AiChatMessage {
+  id        String     @id @default(uuid())
+  chatId    String
+  role      AiChatRole
+  content   String
+  files     Json?
+  /// 只有 USER 有：重新產生或修改過時，全部的問答 [{question, answer}]；content 一律是目前選的那一版
+  versions  Json?
+  version   Int        @default(0)
+  createdAt DateTime   @default(now())
+
+  chat AiChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
 }

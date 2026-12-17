@@ -36,6 +36,12 @@ describe('AllExceptionsFilter — 統一錯誤格式', () => {
     expect(error.details.fields).toHaveLength(1);
   });
 
+  it('請求內容超過上限 → 413，不是 500', () => {
+    const { status, body } = normalize(Object.assign(new Error('request entity too large'), { type: 'entity.too.large' }));
+    expect(status).toBe(413);
+    expect((body as { error: { message: string } }).error.message).toContain('太大');
+  });
+
   it('未攔截的例外 → 500 COMMON_INTERNAL_ERROR，不洩漏內部訊息', () => {
     const { status, body } = normalize(new Error('database password is hunter2'));
     expect(status).toBe(500);

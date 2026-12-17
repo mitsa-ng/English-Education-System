@@ -43,7 +43,8 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   params?: Record<string, string | number | boolean | undefined | null>;
   skipAuth?: boolean;
   skipRefreshOn401?: boolean;
-  responseType?: 'json' | 'blob' | 'text';
+  /** stream：直接拿到 Response，由呼叫的人逐段讀取。 */
+  responseType?: 'json' | 'blob' | 'text' | 'stream';
 }
 
 type SubscriberCallback = (token: string) => void;
@@ -358,6 +359,10 @@ class ApiHttpClient {
     // Process successful response
     if (response.status === 204) {
       return undefined as unknown as T;
+    }
+
+    if (responseType === 'stream') {
+      return response as unknown as T;
     }
 
     if (responseType === 'blob') {

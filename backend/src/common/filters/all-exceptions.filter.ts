@@ -46,6 +46,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.warn(logPayload, body.error.message);
     }
 
+    // 串流回應已經開始，改不了狀態碼，錯誤當成最後一個事件送出
+    if (response.headersSent) {
+      response.end(`data: ${JSON.stringify({ type: 'error', ...body })}\n\n`);
+      return;
+    }
     response.status(status).json(body);
   }
 
@@ -87,6 +92,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
                 ? '填寫的內容格式不正確，請檢查後再試。'
                 : '找不到這個功能或無法執行，請重新整理頁面後再試。',
             details,
+          },
+        },
+      };
+    }
+
+    // body-parser 的錯誤不是 HttpException
+    if ((exception as { type?: unknown } | null)?.type === 'entity.too.large') {
+      return {
+        status: HttpStatus.PAYLOAD_TOO_LARGE,
+        body: {
+          error: {
+            code: ErrorCode.COMMON_VALIDATION_FAILED,
+            message: '送出的內容太大，請縮短文字或減少檔案，再試一次。',
+            details: {},
           },
         },
       };

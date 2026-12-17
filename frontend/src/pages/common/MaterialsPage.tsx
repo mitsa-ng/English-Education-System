@@ -15,6 +15,7 @@ import {
 import { formatBytes, formatDate, getErrorMessage } from '@/components/teacher/teacherUtils';
 import { useAuth } from '@/context/AuthContext';
 import type { ClassSummary, Material, PaginationMeta } from '@/types/api';
+import { useFormDraft } from '@/utils/formDraft';
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const FIELD_CLASS =
@@ -109,6 +110,12 @@ export function MaterialsPage() {
     setFormError(null);
     setIsFormOpen(true);
   };
+
+  useFormDraft(canManage && Boolean(classId), (draft) => {
+    openForm(null);
+    setTitle(draft.title);
+    setDescription(draft.body);
+  });
 
   const closeForm = () => {
     if (!isSaving) setIsFormOpen(false);
@@ -394,6 +401,29 @@ export function MaterialsPage() {
 
       <Modal isOpen={isFormOpen} onClose={closeForm} title={editing ? '編輯教材' : '新增教材'} size="lg">
         <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
+          {!editing && classes.length > 1 && (
+            <div>
+              <label htmlFor="material-class" className={LABEL_CLASS}>
+                放到哪個班級
+              </label>
+              <select
+                id="material-class"
+                value={classId}
+                disabled={isSaving}
+                onChange={(e) => {
+                  setClassId(e.target.value);
+                  setPage(1);
+                }}
+                className={FIELD_CLASS}
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label htmlFor="material-title" className={LABEL_CLASS}>
               標題（必填）

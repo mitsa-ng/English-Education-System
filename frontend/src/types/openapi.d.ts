@@ -290,7 +290,7 @@ export interface paths {
         put?: never;
         /**
          * 讀出考卷檔案的文字（教師；不存檔，確認後再放進作業的 questions）
-         * @description 支援 docx／pdf／txt／jpg／png，≤ 20MB、PDF 最多 30 頁。掃描檔與圖片會做文字辨識。
+         * @description 支援 docx／pptx／pdf／txt／jpg／png，≤ 20MB、PDF 最多 30 頁。掃描檔與圖片會做文字辨識。
          */
         post: operations["extractQuestions"];
         delete?: never;
@@ -817,6 +817,107 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出或搜尋自己的 AI 助教對話（最近更新的在前） */
+        get: operations["listAiChats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-chats/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 送出一則訊息，逐段取得 AI 回覆（沒帶 chatId 就開新對話）
+         * @description 問題一送出就建立對話並存檔，回答寫完（或被停止）才補上；AI 失敗時問題留著，帶 replaceMessageId 重試。
+         *     回應是 text/event-stream，每個事件一行 `data: {JSON}`，依序為：
+         *     - `{"type":"start","chatId","userMessage"}`：對話已建立
+         *     - `{"type":"thinking","text"}`：推理模型的思考過程，不存檔
+         *     - `{"type":"delta","text"}`：一段文字，可能很多個
+         *     - `{"type":"restart"}`：分析服務重新啟動，從頭再寫，前面收到的作廢
+         *     - `{"type":"done", …SendAiChatMessageResult}` 或 `{"type":"error","error":{code,message,details}}`：最後一個事件
+         *     AI 的錯誤發生在 start 之後，所以狀態碼仍是 200。瀏覽器斷線不會停止，伺服器會寫完存起來；要停止請呼叫 stop。伺服器重新啟動後也會接著寫 10 分鐘內開始的回覆。
+         *     這次的文字加檔案超過上限（100000 字）回 400；較舊的歷史會成對捨棄到放得下為止，有捨棄時 historyTrimmed 為 true。
+         *     使用教師在「AI 服務設定」連結的服務；檔案請先經 /v1/questions/extract 讀成文字。
+         */
+        post: operations["sendAiChatMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-chats/{chatId}/messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 切換一則問題的版本（重新產生或修改過的問答） */
+        patch: operations["selectAiChatVersion"];
+        trace?: never;
+    };
+    "/v1/ai-chats/{chatId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停止正在寫的回覆，已經寫的部分會留著 */
+        post: operations["stopAiChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-chats/{chatId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        /** 取得一段對話的全部訊息（不含檔案全文） */
+        get: operations["getAiChat"];
+        put?: never;
+        post?: never;
+        /** 刪除對話與其訊息 */
+        delete: operations["deleteAiChat"];
+        options?: never;
+        head?: never;
+        /** 修改對話名稱 */
+        patch: operations["renameAiChat"];
         trace?: never;
     };
     "/v1/notifications": {
@@ -1484,6 +1585,62 @@ export interface components {
                 mimeType: string;
                 sizeBytes: number;
             }[];
+        };
+        AiChatSummary: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AiChatMessage: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            role: "USER" | "ASSISTANT";
+            content: string;
+            /** @description 這則訊息附的檔名；檔案全文不回傳 */
+            fileNames: string[];
+            /** @description 問題重新產生或修改過時，目前是第幾版（從 0 開始） */
+            version: number;
+            /** @description 總共幾版 */
+            versionCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AiChatDetail: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            messages: components["schemas"]["AiChatMessage"][];
+            /** @description 正在寫的回覆到目前為止的文字；沒有在寫是 null */
+            pendingReply: string | null;
+        };
+        SendAiChatMessageRequest: {
+            /**
+             * Format: uuid
+             * @description 不帶就開新對話
+             */
+            chatId?: string;
+            /**
+             * Format: uuid
+             * @description 重新產生或修改最後一個問題時帶那則問題的 id；原本的問答留成前一個版本，附的檔案沿用
+             */
+            replaceMessageId?: string;
+            /** @description 這次改用的模型；不帶就用「AI 服務設定」的模型 */
+            model?: string;
+            text: string;
+            files?: {
+                name: string;
+                text: string;
+            }[];
+        };
+        SendAiChatMessageResult: {
+            userMessage: components["schemas"]["AiChatMessage"];
+            /** @description null 表示還沒寫出任何字就被停止 */
+            assistantMessage: components["schemas"]["AiChatMessage"] | null;
+            /** @description 為了放得下，較舊的歷史沒有送給 AI */
+            historyTrimmed: boolean;
         };
         Announcement: {
             /** Format: uuid */
@@ -3551,6 +3708,222 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAiChats: {
+        parameters: {
+            query?: {
+                /** @description 找對話名稱與訊息內容，不分大小寫 */
+                q?: string;
+                page?: components["parameters"]["page"];
+                limit?: components["parameters"]["limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 對話列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageEnvelope"] & {
+                        data?: components["schemas"]["AiChatSummary"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    sendAiChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendAiChatMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description 事件串流；done 事件的內容如 schema */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["SendAiChatMessageResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description AI 還在回覆這則對話，或 replaceMessageId 已經不是最後一個問題 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    selectAiChatVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 第幾版，從 0 開始 */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 切換後的問與答 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        userMessage: components["schemas"]["AiChatMessage"];
+                        assistantMessage: components["schemas"]["AiChatMessage"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description AI 還在回覆這則對話 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    stopAiChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已要求停止（沒有在寫也是 204） */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getAiChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 對話 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChatDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAiChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已刪除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    renameAiChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 已改名 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

@@ -2,9 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import {
+  AnalysisEngineLostError,
   AnalysisEngineUnavailableError,
   type AnalysisEngine,
   type AnalysisOutput,
+  type ChatEvent,
+  type ChatInput,
   type EngineHealth,
   type ExtractTextInput,
   type ExtractTextOutput,
@@ -73,6 +76,41 @@ export class AnalyzerHttpClient implements AnalysisEngine {
     });
   }
 
+  async chat(input: ChatInput, onEvent: (event: ChatEvent) => void, signal: AbortSignal): Promise<{ reply: string }> {
+    let reply = '';
+    try {
+      await this.request(`/internal/chat`, TEXT_TIMEOUT_MS, {
+        method: 'POST',
+        json: input,
+        signal,
+        read: async (response, stillAlive) => {
+          let buffer = '';
+          let done = false;
+          for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
+            stillAlive();
+            const lines = (buffer + chunk).split('\n');
+            buffer = lines.pop() ?? '';
+            for (const line of lines) {
+              const event = JSON.parse(line) as { delta?: string; thinking?: string; done?: boolean; error?: string };
+              if (event.error) throw new AnalyzerHttpError(503, 'ANALYZER_OLLAMA_UNAVAILABLE', event.error);
+              if (event.thinking) onEvent({ type: 'thinking', text: event.thinking });
+              if (event.delta) {
+                reply += event.delta;
+                onEvent({ type: 'delta', text: event.delta });
+              }
+              done ||= Boolean(event.done);
+            }
+            if (done) break; // 已經寫完，之後斷線也不算失敗
+          }
+          if (!done) throw new Error('串流沒有結束就斷了');
+        },
+      });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+    return { reply };
+  }
+
   async extractText(file: ExtractTextInput): Promise<ExtractTextOutput> {
     const form = new FormData();
     form.append('file', new Blob([file.data as BlobPart], { type: file.mimeType }), file.filename);
@@ -120,11 +158,19 @@ export class AnalyzerHttpClient implements AnalysisEngine {
   private async request<T>(
     path: string,
     timeoutMs: number,
-    init?: { method?: string; json?: unknown; body?: FormData },
+    init?: {
+      method?: string;
+      json?: unknown;
+      body?: FormData;
+      signal?: AbortSignal;
+      /** 自己讀回應（串流）；每收到資料呼叫 stillAlive，逾時就重新計算。 */
+      read?: (response: Response, stillAlive: () => void) => Promise<T>;
+    },
   ): Promise<T> {
     const requestId = randomUUID();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const signal = init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal;
     try {
       let response: Response;
       if (init?.json !== undefined) {
@@ -136,14 +182,14 @@ export class AnalyzerHttpClient implements AnalysisEngine {
             'X-Request-Id': requestId,
           },
           body: JSON.stringify(init.json),
-          signal: controller.signal,
+          signal,
         });
       } else {
         response = await fetch(`${this.baseUrl}${path}`, {
           method: init?.method ?? 'GET',
           headers: { 'X-Internal-Token': this.token, 'X-Request-Id': requestId },
           body: init?.body,
-          signal: controller.signal,
+          signal,
         });
       }
 
@@ -155,8 +201,10 @@ export class AnalyzerHttpClient implements AnalysisEngine {
           errorBody.error?.message ?? 'AI 分析時發生問題，請稍後再試。',
         );
       }
+      if (init?.read) return await init.read(response, () => timer.refresh());
       return (await response.json()) as T;
     } catch (error) {
+      if (init?.signal?.aborted) throw error; // 使用者按了停止，不是逾時
       if (error instanceof AnalyzerHttpError) {
         if (error.status >= 500) {
           throw new AnalysisEngineUnavailableError(error.message);
@@ -165,10 +213,10 @@ export class AnalyzerHttpClient implements AnalysisEngine {
       }
       if (error instanceof Error && error.name === 'AbortError') {
         this.logger.warn(`sidecar timeout（>${timeoutMs / 1000}s）${path}`);
-        throw new AnalysisEngineUnavailableError('AI 分析花太久時間，已先停止。請稍後再試，或到「AI 設定」換一個較快的模型。');
+        throw new AnalysisEngineUnavailableError('AI 分析花太久時間，已先停止。請稍後再試，或到「AI 服務設定」換一個較快的模型。');
       }
       this.logger.warn(`sidecar 無法連線：${error instanceof Error ? error.message : String(error)}`);
-      throw new AnalysisEngineUnavailableError('AI 分析服務暫時無法使用，請稍後再試。');
+      throw new AnalysisEngineLostError('AI 分析服務暫時無法使用，請稍後再試。');
     } finally {
       clearTimeout(timer);
     }

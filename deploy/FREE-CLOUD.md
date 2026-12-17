@@ -7,7 +7,7 @@
 ## 平常要做的事
 
 - **備份**：每週在教師首頁按「下載備份」。免費方案沒有自動備份。備份有全班資料，請收好。它不含任何檔案：附件、音檔、學生交的作業檔和 AI 批改檔都只在 Supabase，所以不要刪除 Supabase 的專案。自己上傳的請留著原檔。
-- **更新**：先下載備份，再到 Render 的服務頁按 **Manual Deploy → Deploy latest reference**。
+- **更新**：在教師首頁按「更新網站」，會先下載備份再換成新版。第一次要照畫面上的步驟設定 `RENDER_DEPLOY_HOOK`。沒有這個按鈕或更新沒有成功時，先下載備份，再到 Render 的服務頁按 **Manual Deploy → Deploy latest reference**。
 
 ## 打不開時
 

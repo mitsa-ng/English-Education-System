@@ -678,6 +678,14 @@ export interface DiscoveryInfo {
   teacherSignupOpen?: boolean;
 }
 
+export interface UpdateInfo {
+  version: string;
+  /** button 可以直接更新；render 還沒設定部署網址；launcher 用啟動檔更新；source 自己建置的。 */
+  method: 'button' | 'render' | 'launcher' | 'source';
+  canBackup: boolean;
+  renderUrl: string | null;
+}
+
 export interface HealthInfo {
   status: string;
   version: string;

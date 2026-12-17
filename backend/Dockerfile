@@ -25,5 +25,8 @@ RUN ./node_modules/.bin/prisma generate
 
 COPY --from=build /app/dist ./dist
 
+# 放最後面：每次發版都會變，放前面會讓上面的快取失效
+ARG VERSION=0.1.0
+ENV SOFTWARE_VERSION=$VERSION
 EXPOSE 3000
 CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/main.js"]

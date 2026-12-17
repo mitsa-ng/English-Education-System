@@ -31,6 +31,7 @@ import {
   useToast,
 } from '@/components/common';
 import { downloadBlob, formatDateTime, getErrorMessage } from '@/components/teacher/teacherUtils';
+import { UpdateButton } from '@/components/teacher/UpdateButton';
 import type { AssignmentSummary, ClassSummary } from '@/types/api';
 import { ASSIGNMENT_TYPE_LABELS } from '@/utils/questions';
 
@@ -145,14 +146,16 @@ export function TeacherDashboardPage() {
       .catch(() => setCanBackup(false));
   }, []);
 
-  const handleBackup = async () => {
+  const handleBackup = async (): Promise<boolean> => {
     setIsBackingUp(true);
     try {
       const blob = await discoveryApi.downloadBackup();
       downloadBlob(blob, `英語教室備份-${new Date().toLocaleDateString('sv')}.dump`);
       toast.success('備份已下載。裡面有全班資料，請收好，不要傳給別人');
+      return true;
     } catch (err) {
       toast.error(getErrorMessage(err, '備份沒有完成，請稍後再試'));
+      return false;
     } finally {
       setIsBackingUp(false);
     }
@@ -227,6 +230,7 @@ export function TeacherDashboardPage() {
               下載備份
             </Button>
           )}
+          <UpdateButton backup={handleBackup} />
           <Button
             variant="outline"
             onClick={() => void loadDashboard(true)}

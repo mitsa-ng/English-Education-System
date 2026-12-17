@@ -10,6 +10,7 @@ import { CurrentUser, type AuthenticatedUser } from '../../common/decorators/cur
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
+import { assertSiteOwner } from '../../common/site-owner';
 import { PrismaService } from '../../infrastructure/database/prisma.module';
 import { canBackup, dumpTo } from './pg-dump';
 
@@ -31,14 +32,7 @@ export class BackupController {
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
-    const owner = await this.prisma.user.findFirst({
-      where: { role: 'TEACHER' },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true },
-    });
-    if (owner?.id !== user.userId) {
-      throw AppException.forbidden('只有建立這個站的老師可以下載備份');
-    }
+    await assertSiteOwner(this.prisma, user.userId, '只有建立這個站的老師可以下載備份');
     if (!canBackup) {
       throw AppException.notFound(ErrorCode.COMMON_VALIDATION_FAILED, '這個站的備份在主機的 backups 資料夾');
     }

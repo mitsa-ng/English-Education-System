@@ -55,9 +55,10 @@ DEFAULT_MODELS: Dict[str, str] = {
 class ProviderRequestError(Exception):
     """外部 AI 供應商連線或回應失敗（不含敏感憑證）。"""
 
-    def __init__(self, message: str, retryable: bool = False):
+    def __init__(self, message: str, retryable: bool = False, status: int = 0):
         super().__init__(message)
         self.retryable = retryable
+        self.status = status
 
 
 _STATUS_MESSAGES: Dict[int, str] = {
@@ -71,6 +72,7 @@ _STATUS_MESSAGES: Dict[int, str] = {
     429: "AI 服務目前太忙，或已達使用上限。請等幾分鐘再試；如果一直發生，請到「AI 服務設定」換一個模型。",
 }
 
+CUT_OFF = "AI 寫到長度上限就停了，內容不完整。請 AI 接著寫，或一次少要一點。"
 _STREAM_UNFINISHED = "AI 服務沒有完成這次的回覆，請稍後再試，或到「AI 服務設定」換一個模型。"
 
 
@@ -172,7 +174,7 @@ def _provider_error(exc: requests.RequestException, cfg: Dict[str, Any]) -> Prov
     if cfg["apiKey"]:
         detail = detail.replace(cfg["apiKey"], "***")
     logger.warning("AI provider error provider=%s model=%s status=%s detail=%s", cfg["provider"], cfg["model"], status, detail)
-    return ProviderRequestError(describe_request_error(exc), retryable=status == 429 or status >= 500)
+    return ProviderRequestError(describe_request_error(exc), retryable=status == 429 or status >= 500, status=status)
 
 
 def _chat_request(cfg: Dict[str, Any], system_prompt: str, turns: List[Dict[str, str]], max_tokens: int) -> Tuple[str, Dict[str, str], Dict[str, Any]]:
@@ -207,7 +209,7 @@ def _chat_request(cfg: Dict[str, Any], system_prompt: str, turns: List[Dict[str,
             {"x-goog-api-key": api_key},
             {
                 "systemInstruction": {"parts": [{"text": system_prompt}]},
-                "contents": [{"role": "model" if t["role"] == "assistant" else "user", "parts": [{"text": t["content"]}]} for t in turns],
+                "contents": [{"role": "model" if t["role"] == "assistant" else "user", "parts": t.get("parts") or [{"text": t["content"]}]} for t in turns],
                 "generationConfig": {"maxOutputTokens": max_tokens},
             },
         )
@@ -272,7 +274,7 @@ def stream_provider_chat(cfg: Dict[str, Any], system_prompt: str, turns: List[Di
     except requests.RequestException as exc:
         raise _provider_error(exc, cfg) from exc
     if cut:
-        raise ProviderRequestError("AI 寫到長度上限就停了，內容不完整。請 AI 接著寫，或一次少要一點。")
+        raise ProviderRequestError(CUT_OFF)
 
 
 def _call_provider_chat(cfg: Dict[str, Any], system_prompt: str, user_prompt: str, max_tokens: int = 2048, timeout: int = 90) -> str:

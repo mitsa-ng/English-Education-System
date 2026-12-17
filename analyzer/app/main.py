@@ -64,6 +64,18 @@ def ensure_language(language: str) -> None:
         )
 
 
+def parse_llm_config(raw: Optional[str]) -> Optional[dict]:
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig JSON 格式錯誤") from exc
+    if not isinstance(parsed, dict):
+        raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig 必須為物件")
+    return parsed
+
+
 def ensure_ollama() -> None:
     if not pipeline.check_ollama():
         raise AnalyzerError(503, "ANALYZER_OLLAMA_UNAVAILABLE", "目前沒有可用的 AI 服務，請先到「AI 服務設定」連結一個 AI 服務。", {"ollamaUrl": pipeline.OLLAMA_URL})
@@ -191,13 +203,14 @@ def chat(payload: dict) -> StreamingResponse:
 
 
 @app.post("/internal/extract-text", dependencies=[Depends(require_token)])
-def extract_text_endpoint(file: UploadFile = File(...)) -> dict:
+def extract_text_endpoint(file: UploadFile = File(...), llmConfig: Optional[str] = Form(None)) -> dict:
     # 同步函式：FastAPI 會放到執行緒跑，辨識時不會卡住其他請求
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise AnalyzerError(400, "ANALYZER_FILE_TOO_LARGE", "檔案超過 20 MB，請壓縮或分成幾份。")
+    llm_config = parse_llm_config(llmConfig)
     try:
-        return extract.extract_text(data, file.filename or "")
+        return extract.extract_text(data, file.filename or "", llm_config)
     except extract.ExtractError as exc:
         raise AnalyzerError(422, "ANALYZER_EXTRACT_FAILED", str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 — 損壞的檔案會讓解析器丟出各種例外
@@ -216,14 +229,7 @@ async def analyze_file_endpoint(
     data = await file.read()
     filename = file.filename or ""
 
-    parsed_llm_config = None
-    if llmConfig:
-        try:
-            parsed_llm_config = json.loads(llmConfig)
-        except json.JSONDecodeError as exc:
-            raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig JSON 格式錯誤") from exc
-        if not isinstance(parsed_llm_config, dict):
-            raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig 必須為物件")
+    parsed_llm_config = parse_llm_config(llmConfig)
 
     if len(data) > MAX_UPLOAD_BYTES:
         raise AnalyzerError(400, "ANALYZER_FILE_TOO_LARGE", "檔案超過 20MB")

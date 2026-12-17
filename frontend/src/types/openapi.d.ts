@@ -311,7 +311,7 @@ export interface paths {
         put?: never;
         /**
          * 讀出考卷檔案的文字（教師；不存檔，確認後再放進作業的 questions）
-         * @description 支援 docx／pptx／pdf／txt／jpg／png，≤ 20MB、PDF 最多 30 頁。掃描檔與圖片會做文字辨識。
+         * @description 支援 docx／pptx／pdf／txt／jpg／png，≤ 20MB、PDF 最多 30 頁。掃描檔與圖片會做文字辨識；沒有裝文字辨識的站改用教師在「AI 服務設定」連結的服務讀（一份最多 10 頁掃描頁），沒有連結時回 422。
          */
         post: operations["extractQuestions"];
         delete?: never;
@@ -2576,6 +2576,8 @@ export interface operations {
                         text: string;
                         /** @description 檔案裡沒有讀入的圖片張數 */
                         imageCount: number;
+                        /** @description 有一部分是 AI 看圖抄下來的，可能抄錯或自己補字 */
+                        readByAi?: boolean;
                     };
                 };
             };

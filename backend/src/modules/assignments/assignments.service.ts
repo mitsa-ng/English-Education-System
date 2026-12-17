@@ -13,6 +13,7 @@ import { AnalyzerHttpError } from '../../infrastructure/analyzer-client/analyzer
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { AiSettingsService } from '../ai-settings/ai-settings.service';
 import { buildPageResult, toSkipTake, type PageResult } from '../../common/types/pagination';
 import type { CopyAssignmentDto } from './dto/copy-assignment.dto';
 import type { CreateAssignmentDto } from './dto/create-assignment.dto';
@@ -65,6 +66,7 @@ export class AssignmentsService {
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
     private readonly exams: ExamCollector,
     @Inject(ANALYSIS_ENGINE) private readonly engine: AnalysisEngine,
+    private readonly aiSettings: AiSettingsService,
   ) {}
 
   async listByClass(
@@ -134,7 +136,7 @@ export class AssignmentsService {
   }
 
   /** 讀出考卷文字給老師確認，不落庫。 */
-  async extractQuestions(file?: UploadedQuestionFile): Promise<ExtractTextOutput> {
+  async extractQuestions(user: AuthenticatedUser, file?: UploadedQuestionFile): Promise<ExtractTextOutput> {
     if (!file) {
       throw AppException.badRequest(ErrorCode.COMMON_VALIDATION_FAILED, '請選擇要讀取的檔案');
     }
@@ -144,6 +146,7 @@ export class AssignmentsService {
         data: file.buffer,
         filename: file.originalname,
         mimeType: file.mimetype,
+        llmConfig: await this.aiSettings.resolveLlmConfigForUsers([user.userId]),
       });
     } catch (error) {
       if (error instanceof AnalyzerHttpError && error.code === 'ANALYZER_EXTRACT_FAILED') {

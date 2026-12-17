@@ -498,6 +498,12 @@ describe('AssignmentsPage', () => {
     expect(await screen.findByText(/已讀入「段考.docx」.*有 2 張圖片沒有讀入/)).toBeInTheDocument();
     expect(screen.getByText(/已讀到 2 題/)).toBeInTheDocument();
 
+    expect(screen.queryByText(/AI 看圖抄的/)).not.toBeInTheDocument();
+
+    vi.mocked(assignmentsApi.extractQuestions).mockResolvedValueOnce({ text: '3. x', imageCount: 0, readByAi: true });
+    await user.upload(upload, new File(['x'], '考卷.jpg', { type: 'image/jpeg' }));
+    expect(await screen.findByText(/已讀入「考卷.jpg」.*AI 看圖抄的/)).toBeInTheDocument();
+
     vi.mocked(assignmentsApi.extractQuestions).mockRejectedValueOnce(new ApiError('檔案裡讀不到文字。', 422));
     await user.upload(upload, new File(['x'], '模糊.jpg', { type: 'image/jpeg' }));
     expect(await screen.findByText('檔案裡讀不到文字。')).toBeInTheDocument();

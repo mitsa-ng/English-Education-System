@@ -7,6 +7,7 @@ import { layoutsFor, SAMPLE_FILES } from '@/utils/questionLayouts';
 import { ASSIGNMENT_TYPE_LABELS, isQuestionType } from '@/utils/questions';
 
 const MAX_BYTES = 20 * 1024 * 1024;
+const PHOTO_TOOL_URL = 'https://mitsa-ng.github.io/English-Education-System/photo-to-text/';
 
 interface Props {
   type: AssignmentType;
@@ -46,6 +47,7 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
     setError(null);
     const done: string[] = [];
     let images = 0;
+    let byAi = false;
     try {
       for (const file of files) {
         setReadingName(file.name);
@@ -53,11 +55,12 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
           setError(`「${file.name}」超過 20 MB，請壓縮或分成幾份。`);
           break;
         }
-        const { text, imageCount } = await assignmentsApi.extractQuestions(file);
+        const { text, imageCount, readByAi } = await assignmentsApi.extractQuestions(file);
         if (!mounted.current) return;
         onText(text);
         done.push(file.name);
         images += imageCount;
+        byAi ||= Boolean(readByAi);
       }
     } catch (err) {
       setError(getErrorMessage(err, '檔案沒有讀取成功，請再試一次。'));
@@ -67,6 +70,7 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
     if (done.length > 0) {
       setNotice(
         `已讀入「${done.join('」、「')}」，` +
+          (byAi ? '照片或掃描頁是 AI 看圖抄的，可能抄錯、漏字或自己補上答案。' : '') +
           (hasQuestions
             ? '請對照原檔檢查下方題目，尤其是填空的底線和答案。'
             : '請檢查題目說明。學生會看到全部內容，答案或不想公開的部分請刪掉。') +
@@ -115,6 +119,13 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
       </div>
       <p className="text-xs leading-relaxed text-on-surface-variant">
         可用 Word（.docx）、PDF、TXT 或 JPG、PNG 圖片，每個不超過 20 MB。{target}，確認後再儲存。
+      </p>
+      <p className="text-xs leading-relaxed text-on-surface-variant">
+        免費雲端的站會把照片和掃描檔送到你連結的 AI 服務讀，請先遮住學生的姓名和成績。不想送出去，可以用
+        <a href={PHOTO_TOOL_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center px-1 font-semibold text-primary underline">
+          照片轉文字工具
+        </a>
+        在這台電腦上讀，再貼到題目欄。
       </p>
 
       {readingName && (

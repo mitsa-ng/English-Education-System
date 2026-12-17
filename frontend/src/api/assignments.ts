@@ -69,7 +69,7 @@ export const assignmentsApi = {
   },
 
   /** 讀出考卷檔案的文字，不會存檔。 */
-  async extractQuestions(file: File): Promise<{ text: string; imageCount: number }> {
+  async extractQuestions(file: File): Promise<{ text: string; imageCount: number; readByAi?: boolean }> {
     const form = new FormData();
     form.append('file', file);
     return apiClient.post('/questions/extract', form);

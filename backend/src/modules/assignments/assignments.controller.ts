@@ -57,8 +57,8 @@ export class AssignmentsController {
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: '讀出考卷檔案的文字（docx／pptx／pdf／txt／jpg／png，≤ 20MB），不存檔' })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024, files: 1 } }))
-  async extractQuestions(@UploadedFile() file?: UploadedQuestionFile) {
-    return this.assignments.extractQuestions(file);
+  async extractQuestions(@CurrentUser() user: AuthenticatedUser, @UploadedFile() file?: UploadedQuestionFile) {
+    return this.assignments.extractQuestions(user, file);
   }
 
   @Get('assignments/:assignmentId')

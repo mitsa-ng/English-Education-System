@@ -35,7 +35,7 @@ export const isLongEnglish = (text: string | null | undefined): boolean =>
 export const optionLetter = (index: number): string => String.fromCharCode(65 + index);
 
 const OPTION_RE = /^[(（]?([A-Ha-h])[)）.．、:]\s*(.+)$/;
-const ANSWER_RE = /^[(（【[]?(?:答案|參考答案|標準答案|解答|正解|answer|ans|key)\s*(?:[)）】\]]\s*[:：]?|[:：])\s*(.+)$/i;
+const ANSWER_RE = /^[(（【[]?(?:答案|[參参]考答案|[標标][準准]答案|解答|正解|answer|ans|key)\s*(?:[)）】\]]\s*[:：]?|[:：])\s*(.+)$/i;
 const LETTER_ANSWER_RE = /^[(（]?([A-Ha-h])[)）]?[.．、]?$/;
 const POINTS_RE = /^(?:配分|分數|points)\s*[:：]\s*(\d+)/i;
 // 也認得考卷常見的「( B ) 1. …」，括號裡是答案；「(A) 1.5」是選項不是題號

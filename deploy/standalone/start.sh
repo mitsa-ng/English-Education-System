@@ -20,7 +20,7 @@ export ANALYZER_INTERNAL_TOKEN
 
 ./node_modules/.bin/prisma migrate deploy
 
-# 讀檔服務掛掉時自己重開，不影響網站
-(cd /analyzer && while true; do uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 || true; sleep 3; done) &
+# 讀檔服務掛掉時自己重開，不影響網站。MALLOC_*：讀完大照片就把記憶體還回去，主機只有 512 MB
+(cd /analyzer && export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 && while true; do uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 || true; sleep 3; done) &
 
 exec node dist/main.js

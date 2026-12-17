@@ -9,15 +9,16 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from typing import Any, Dict, Iterator, List
+from typing import Any, Dict, Iterator, List, Optional
 from xml.etree import ElementTree
 
-from . import ocr_engine
+from . import ocr_engine, vision
+from .llm_providers import ProviderRequestError
 
 MAX_PAGES = 30
 MAX_XML_BYTES = 10 * 1024 * 1024  # 解析後約佔 12 倍記憶體
 IMAGE_EXTS = {"png", "jpg", "jpeg"}
-NO_OCR = "這個站讀不了照片和掃描檔，請改用 Word、TXT 或由 Word 轉出的 PDF。"
+NO_OCR = "這個站要先連結 AI 服務，才能讀照片和掃描檔。請到「AI 服務設定」連結，或改用 Word、TXT 或由 Word 轉出的 PDF。"
 SUPPORTED = {"docx", "pptx", "pdf", "txt"} | IMAGE_EXTS
 
 
@@ -254,13 +255,34 @@ def _to_lines(words: List[Dict[str, Any]]) -> List[str]:
     return lines
 
 
-def _pages(data: bytes, is_image: bool) -> Dict[str, Any]:
+def _ask_ai(jpegs: List[bytes], llm_config: Dict[str, Any]) -> List[str]:
+    try:
+        return vision.read_images(jpegs, llm_config)
+    except (ProviderRequestError, ValueError) as exc:
+        raise ExtractError(str(exc)) from exc
+
+
+def _ai_result(text: str) -> Dict[str, Any]:
+    return {"text": text, "imageCount": text.count("[圖]"), "readByAi": True}
+
+
+def _photo_by_ai(data: bytes, llm_config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    if not llm_config:
+        raise ExtractError(NO_OCR)
+    try:
+        jpeg = vision.photo_to_jpeg(data)
+    except vision.PhotoTooLarge as exc:
+        raise ExtractError(str(exc)) from exc
+    return _ai_result(_ask_ai([jpeg], llm_config)[0])
+
+
+def _pages(data: bytes, is_image: bool, llm_config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     import fitz
 
     from .pipeline import _image_bytes_to_pdf, build_ocr_engine
 
     if is_image and not ocr_engine.HAS_OCR:
-        raise ExtractError(NO_OCR)
+        return _photo_by_ai(data, llm_config)
     if is_image:
         data = _image_bytes_to_pdf(data)
     with fitz.open(stream=data, filetype="pdf") as doc:
@@ -268,10 +290,22 @@ def _pages(data: bytes, is_image: bool) -> Dict[str, Any]:
             raise ExtractError("這份 PDF 有密碼保護，請先解除密碼再上傳。")
         if len(doc) > MAX_PAGES:
             raise ExtractError(f"一次最多讀 {MAX_PAGES} 頁，這份有 {len(doc)} 頁，請分開上傳。")
+        scanned: List[int] = []
+        images = 0
+        if not ocr_engine.HAS_OCR:
+            # 有畫東西卻沒有文字的頁是掃描頁；空白頁不算
+            scanned = [page.number for page in doc if not page.get_text().strip() and page.get_bboxlog()]
+            if not llm_config:  # 讀得到的頁照讀，讀不到的算進沒讀入的圖片
+                images, scanned = len(scanned), []
+            if len(scanned) > vision.MAX_PAGES:
+                raise ExtractError(f"AI 一次最多讀 {vision.MAX_PAGES} 頁掃描檔，這份有 {len(scanned)} 頁，請分開上傳。")
+        by_ai = dict(zip(scanned, _ask_ai([vision.page_to_jpeg(doc[n]) for n in scanned], llm_config))) if scanned else {}
         ocr = build_ocr_engine("en", False)
         lines: List[str] = []
-        images = 0
         for page in doc:
+            if page.number in by_ai:
+                lines += ["", *by_ai[page.number].split("\n"), ""]
+                continue
             words = [
                 {
                     "text": w["text"],
@@ -287,9 +321,12 @@ def _pages(data: bytes, is_image: bool) -> Dict[str, Any]:
             if words:
                 for column in _columns(words):
                     lines += _to_lines(column)
-    if not lines and not ocr_engine.HAS_OCR:
+    if not lines and images and not ocr_engine.HAS_OCR:
         raise ExtractError(NO_OCR)
-    return {"text": "\n".join(lines), "imageCount": images}
+    if not by_ai:
+        return {"text": "\n".join(lines), "imageCount": images}
+    result = _ai_result("\n".join(lines))
+    return {**result, "imageCount": result["imageCount"] + images}
 
 
 def _txt(data: bytes) -> Dict[str, Any]:
@@ -301,7 +338,7 @@ def _txt(data: bytes) -> Dict[str, Any]:
     raise ExtractError("讀不出這個文字檔的編碼，請另存成 UTF-8 再上傳。")
 
 
-def extract_text(data: bytes, filename: str) -> Dict[str, Any]:
+def extract_text(data: bytes, filename: str, llm_config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if ext == "doc":
         raise ExtractError("舊版 .doc 讀不了，請用 Word 另存成 .docx 再上傳。")
@@ -310,10 +347,10 @@ def extract_text(data: bytes, filename: str) -> Dict[str, Any]:
     if ext not in SUPPORTED:
         raise ExtractError("只支援 Word（.docx）、PowerPoint（.pptx）、PDF、TXT 和 JPG、PNG 圖片。")
     try:
-        result = _docx(data) if ext == "docx" else _pptx(data) if ext == "pptx" else _txt(data) if ext == "txt" else _pages(data, ext in IMAGE_EXTS)
+        result = _docx(data) if ext == "docx" else _pptx(data) if ext == "pptx" else _txt(data) if ext == "txt" else _pages(data, ext in IMAGE_EXTS, llm_config)
     except (zipfile.BadZipFile, ElementTree.ParseError) as exc:
         raise ExtractError(f"{'PowerPoint' if ext == 'pptx' else 'Word'} 檔打不開，可能已損壞或有密碼保護。") from exc
     text = re.sub(r"\n{3,}", "\n\n", result["text"].replace("\x00", "").replace("\r\n", "\n").replace(" ", " ")).strip()
     if not text:
         raise ExtractError("檔案裡讀不到文字。如果是照片，請拍清楚一點再試。")
-    return {"text": text, "imageCount": result["imageCount"]}
+    return {**result, "text": text}

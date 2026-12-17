@@ -1,5 +1,5 @@
 # 單一容器版：網頁、API、讀檔與 AI 批改放在一起，給只能跑一個服務的免費雲端用。
-# 資料庫與檔案放外部（例如 Supabase）。沒有照片辨識（記憶體不夠）。
+# 資料庫與檔案放外部（例如 Supabase）。沒有裝文字辨識（記憶體不夠），照片交給老師連結的 AI 服務讀。
 # 建置：docker build -f deploy/standalone/Dockerfile .
 
 FROM node:26-slim AS web

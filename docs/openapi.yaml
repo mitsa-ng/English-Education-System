@@ -35,6 +35,8 @@ tags:
     description: 成績類別、分項成績與加權總表
   - name: Analytics
     description: 學習進步趨勢與前後測統計分析（paired t-test、Cohen's d）
+  - name: Materials
+    description: 班級教材
   - name: Announcements
     description: 班級公告
   - name: Notifications
@@ -1127,6 +1129,104 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/classes/{classId}/materials:
+    parameters:
+      - $ref: "#/components/parameters/classId"
+    get:
+      tags: [Materials]
+      operationId: listMaterials
+      summary: 列出班級教材（新到舊）
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200":
+          description: 教材列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Material" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Materials]
+      operationId: createMaterial
+      summary: 新增教材（僅班級教師；檔案另經 /v1/uploads 帶 materialId 上傳）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveMaterialRequest" }
+      responses:
+        "201":
+          description: 已建立
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Material" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/materials/{materialId}:
+    parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Materials]
+      operationId: updateMaterial
+      summary: 編輯教材（整份覆寫，未帶的選填欄位會清空）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveMaterialRequest" }
+      responses:
+        "200":
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Material" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Materials]
+      operationId: deleteMaterial
+      summary: 刪除教材與其檔案
+      responses:
+        "204": { description: 已刪除 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/materials/{materialId}/attachments/{attachmentId}:
+    parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - $ref: "#/components/parameters/attachmentId"
+    delete:
+      tags: [Materials]
+      operationId: deleteMaterialAttachment
+      summary: 移除教材的單一檔案
+      responses:
+        "204": { description: 已移除 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/notifications:
     get:
       tags: [Notifications]
@@ -1173,7 +1273,8 @@ paths:
       description: |
         附件先申請、後上傳：本端點驗證檔名/大小/擁有者後簽發 presigned URL，
         客戶端直接 PUT 到 MinIO（經 caddy），完成後附件即生效。
-        限制：單檔 ≤ 20MB；副檔名白名單 pdf/png/jpg/jpeg/txt/docx。
+        限制：單檔 ≤ 20MB；副檔名白名單 pdf/png/jpg/jpeg/txt/docx；
+        教材另可上傳 pptx/xlsx/mp3/m4a。
       requestBody:
         required: true
         content:
@@ -1187,6 +1288,7 @@ paths:
                 sizeBytes: { type: integer, minimum: 1, maximum: 20971520 }
                 assignmentId: { type: string, format: uuid, description: 作業說明附件（教師） }
                 submissionId: { type: string, format: uuid, description: 提交附件（學生） }
+                materialId: { type: string, format: uuid, description: 教材檔案（班級教師） }
       responses:
         "201":
           description: 上傳憑證
@@ -1833,6 +1935,35 @@ components:
         standardDeviation: { type: number, description: 樣本標準差（ddof=1） }
         min: { type: number }
         max: { type: number }
+
+    SaveMaterialRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, maxLength: 5000 }
+        linkUrl: { type: string, format: uri, maxLength: 2000, description: 僅接受 http / https }
+
+    Material:
+      type: object
+      required: [id, classId, title, description, linkUrl, createdAt, attachments]
+      properties:
+        id: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        linkUrl: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [id, filename, mimeType, sizeBytes]
+            properties:
+              id: { type: string, format: uuid }
+              filename: { type: string }
+              mimeType: { type: string }
+              sizeBytes: { type: integer }
 
     Announcement:
       type: object

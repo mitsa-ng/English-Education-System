@@ -6,10 +6,13 @@ import type { FileStorage } from '../../infrastructure/storage/file-storage.inte
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { MaterialsService } from '../materials/materials.service';
 import type { UploadRequestDto } from './dto/upload-request.dto';
 
 /** 副檔名白名單（openapi.yaml /v1/uploads 說明）。 */
 const ALLOWED_EXTENSIONS = new Set(['pdf', 'png', 'jpg', 'jpeg', 'txt', 'docx']);
+/** 教材另外開放簡報、試算表與聽力音檔；影片請用連結。 */
+const MATERIAL_EXTENSIONS = new Set([...ALLOWED_EXTENSIONS, 'pptx', 'xlsx', 'mp3', 'm4a']);
 const PUT_URL_TTL_SEC = 600;
 
 /** 檔名 sanitization：去路徑、限字元、長度上限。 */
@@ -24,28 +27,37 @@ export class FilesService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+    private readonly materials: MaterialsService,
   ) {}
 
   async createUpload(user: AuthenticatedUser, dto: UploadRequestDto) {
     const ext = dto.filename.split('.').pop()?.toLowerCase() ?? '';
-    if (!ALLOWED_EXTENSIONS.has(ext)) {
-      throw AppException.badRequest(ErrorCode.ATTACHMENT_REJECTED, '不支援這種檔案，請改用 PDF、DOCX、TXT 或 JPG、PNG 圖片。', {
-        allowedExtensions: [...ALLOWED_EXTENSIONS],
-      });
+    const allowed = dto.materialId ? MATERIAL_EXTENSIONS : ALLOWED_EXTENSIONS;
+    if (!allowed.has(ext)) {
+      throw AppException.badRequest(
+        ErrorCode.ATTACHMENT_REJECTED,
+        dto.materialId
+          ? '不支援這種檔案，請改用 PDF、DOCX、PPTX、XLSX、TXT、MP3、M4A 或 JPG、PNG 圖片。'
+          : '不支援這種檔案，請改用 PDF、DOCX、TXT 或 JPG、PNG 圖片。',
+        { allowedExtensions: [...allowed] },
+      );
     }
-    if (dto.assignmentId && dto.submissionId) {
-      throw AppException.badRequest(ErrorCode.ATTACHMENT_REJECTED, 'assignmentId 與 submissionId 只能擇一');
-    }
-    if (!dto.assignmentId && !dto.submissionId) {
-      throw AppException.badRequest(ErrorCode.ATTACHMENT_REJECTED, '須指定 assignmentId 或 submissionId');
+    if ([dto.assignmentId, dto.submissionId, dto.materialId].filter(Boolean).length !== 1) {
+      throw AppException.badRequest(
+        ErrorCode.ATTACHMENT_REJECTED,
+        '須指定 assignmentId、submissionId、materialId 其中一個',
+      );
     }
 
-    // 擁有權：assignment → 教師（說明附件）或已選課學生（提交附件）；submission → 提交者本人或教師
+    // 擁有權：assignment → 教師（說明附件）或已選課學生（提交附件）；submission → 提交者本人或教師；material → 班級教師
     if (dto.assignmentId) {
       await this.assertCanAttachToAssignment(user, dto.assignmentId);
     }
     if (dto.submissionId) {
       await this.assertCanAttachToSubmission(user, dto.submissionId);
+    }
+    if (dto.materialId) {
+      await this.materials.findOwned(user, dto.materialId);
     }
 
     const storageKey = `attachments/${randomUUID()}/${sanitizeFilename(dto.filename)}`;
@@ -58,6 +70,7 @@ export class FilesService {
         uploadedByUserId: user.userId,
         assignmentId: dto.assignmentId ?? null,
         submissionId: dto.submissionId ?? null,
+        materialId: dto.materialId ?? null,
       },
     });
 
@@ -75,6 +88,7 @@ export class FilesService {
       include: {
         assignment: { include: { class: true } },
         submission: { include: { assignment: { include: { class: true } }, student: true } },
+        material: { include: { class: true } },
       },
     });
     if (!attachment) {
@@ -144,28 +158,28 @@ export class FilesService {
         student: { userId: string };
         assignment: { class: { teacherId: string; id: string } };
       } | null;
+      material: { class: { teacherId: string; id: string } } | null;
       uploadedByUserId: string;
     },
   ) {
     if (user.role === 'ASSISTANT') return;
     if (user.userId === attachment.uploadedByUserId) return;
 
-    const classTeacherId = attachment.assignment?.class.teacherId
-      ?? attachment.submission?.assignment.class.teacherId;
-    const classId = attachment.assignment?.class.id ?? attachment.submission?.assignment.class.id;
+    const klass =
+      attachment.assignment?.class ?? attachment.submission?.assignment.class ?? attachment.material?.class;
 
     if (user.role === 'TEACHER') {
-      if (classTeacherId !== user.userId) {
+      if (klass?.teacherId !== user.userId) {
         throw AppException.forbidden('無權存取此附件', {});
       }
       return;
     }
-    // 學生：自己的提交，或已選課班級的作業說明附件
-    if (attachment.submission && attachment.submission.student.userId === user.userId) return;
-    if (classId) {
+    // 學生：自己的提交，或已選課班級的作業說明附件與教材；同學的提交不可看
+    if (attachment.submission?.student.userId === user.userId) return;
+    if (klass && !attachment.submission) {
       const student = await this.prisma.student.findUnique({ where: { userId: user.userId } });
       const enrolled = await this.prisma.classEnrollment.findUnique({
-        where: { classId_studentId: { classId, studentId: student?.id ?? 'none' } },
+        where: { classId_studentId: { classId: klass.id, studentId: student?.id ?? 'none' } },
       });
       if (enrolled?.status === 'ACTIVE') return;
     }

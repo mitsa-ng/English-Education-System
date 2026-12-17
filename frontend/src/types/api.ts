@@ -427,6 +427,7 @@ export interface UploadRequest {
   sizeBytes: number;
   assignmentId?: string;
   submissionId?: string;
+  materialId?: string;
 }
 
 export interface DownloadUrlResponse {
@@ -564,6 +565,22 @@ export interface PrePostAnalysis {
 // ============================================================================
 // Announcement Models
 // ============================================================================
+
+export interface Material {
+  id: string;
+  classId: string;
+  title: string;
+  description: string | null;
+  linkUrl: string | null;
+  createdAt: string;
+  attachments: AttachmentInfo[];
+}
+
+export interface SaveMaterialRequest {
+  title: string;
+  description?: string;
+  linkUrl?: string;
+}
 
 export interface Announcement {
   id: string;

@@ -7,6 +7,7 @@ import {
   FileText,
   GraduationCap,
   Home,
+  Library,
   LogOut,
   Megaphone,
   Menu,
@@ -173,6 +174,12 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
       icon: <Table2 className="h-5 w-5 shrink-0" aria-hidden="true" />,
     },
     {
+      id: 'teacher-materials',
+      label: '教材管理',
+      path: '/teacher/materials',
+      icon: <Library className="h-5 w-5 shrink-0" aria-hidden="true" />,
+    },
+    {
       id: 'teacher-announcements',
       label: '班級公告',
       path: '/teacher/announcements',
@@ -199,6 +206,12 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
       label: '我的作業',
       path: '/student/assignments',
       icon: <BookOpen className="h-5 w-5 shrink-0" aria-hidden="true" />,
+    },
+    {
+      id: 'student-materials',
+      label: '班級教材',
+      path: '/student/materials',
+      icon: <Library className="h-5 w-5 shrink-0" aria-hidden="true" />,
     },
     {
       id: 'student-submissions',

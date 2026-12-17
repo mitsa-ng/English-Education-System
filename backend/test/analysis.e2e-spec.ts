@@ -89,6 +89,9 @@ describe('Analysis e2e (M4, fake engine)', () => {
     async putObject() {
       /* noop */
     },
+    async deleteObject() {
+      /* noop */
+    },
   };
 
   beforeAll(async () => {

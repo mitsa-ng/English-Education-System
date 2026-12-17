@@ -8,6 +8,7 @@ export * from './analysis';
 export * from './grades';
 export * from './analytics';
 export * from './announcements';
+export * from './materials';
 export * from './notifications';
 export * from './files';
 export * from './discovery';

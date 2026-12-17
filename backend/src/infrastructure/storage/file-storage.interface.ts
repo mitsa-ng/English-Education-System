@@ -18,4 +18,6 @@ export interface FileStorage {
   getObject(key: string): Promise<Uint8Array>;
   /** 直接寫入物件（標註 PDF 回存用）。 */
   putObject(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  /** 刪除物件（教材檔案移除用）；物件不存在視為成功。 */
+  deleteObject(key: string): Promise<void>;
 }

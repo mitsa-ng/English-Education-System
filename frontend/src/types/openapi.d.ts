@@ -618,6 +618,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/classes/{classId}/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["classId"];
+            };
+            cookie?: never;
+        };
+        /** 列出班級教材（新到舊） */
+        get: operations["listMaterials"];
+        put?: never;
+        /** 新增教材（僅班級教師；檔案另經 /v1/uploads 帶 materialId 上傳） */
+        post: operations["createMaterial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/materials/{materialId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materialId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 編輯教材（整份覆寫，未帶的選填欄位會清空） */
+        put: operations["updateMaterial"];
+        post?: never;
+        /** 刪除教材與其檔案 */
+        delete: operations["deleteMaterial"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/materials/{materialId}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materialId: string;
+                attachmentId: components["parameters"]["attachmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 移除教材的單一檔案 */
+        delete: operations["deleteMaterialAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/notifications": {
         parameters: {
             query?: never;
@@ -667,7 +727,8 @@ export interface paths {
          * 申請上傳（回傳 MinIO presigned PUT URL）
          * @description 附件先申請、後上傳：本端點驗證檔名/大小/擁有者後簽發 presigned URL，
          *     客戶端直接 PUT 到 MinIO（經 caddy），完成後附件即生效。
-         *     限制：單檔 ≤ 20MB；副檔名白名單 pdf/png/jpg/jpeg/txt/docx。
+         *     限制：單檔 ≤ 20MB；副檔名白名單 pdf/png/jpg/jpeg/txt/docx；
+         *     教材另可上傳 pptx/xlsx/mp3/m4a。
          */
         post: operations["createUpload"];
         delete?: never;
@@ -1178,6 +1239,33 @@ export interface components {
             standardDeviation: number;
             min: number;
             max: number;
+        };
+        SaveMaterialRequest: {
+            title: string;
+            description?: string;
+            /**
+             * Format: uri
+             * @description 僅接受 http / https
+             */
+            linkUrl?: string;
+        };
+        Material: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            classId: string;
+            title: string;
+            description: string | null;
+            linkUrl: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            attachments: {
+                /** Format: uuid */
+                id: string;
+                filename: string;
+                mimeType: string;
+                sizeBytes: number;
+            }[];
         };
         Announcement: {
             /** Format: uuid */
@@ -2849,6 +2937,143 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listMaterials: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["page"];
+                limit?: components["parameters"]["limit"];
+            };
+            header?: never;
+            path: {
+                classId: components["parameters"]["classId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 教材列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageEnvelope"] & {
+                        data?: components["schemas"]["Material"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: components["parameters"]["classId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveMaterialRequest"];
+            };
+        };
+        responses: {
+            /** @description 已建立 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Material"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveMaterialRequest"];
+            };
+        };
+        responses: {
+            /** @description 已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Material"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已刪除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteMaterialAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materialId: string;
+                attachmentId: components["parameters"]["attachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已移除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listNotifications: {
         parameters: {
             query?: {
@@ -2923,6 +3148,11 @@ export interface operations {
                      * @description 提交附件（學生）
                      */
                     submissionId?: string;
+                    /**
+                     * Format: uuid
+                     * @description 教材檔案（班級教師）
+                     */
+                    materialId?: string;
                 };
             };
         };

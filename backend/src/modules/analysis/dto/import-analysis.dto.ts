@@ -9,7 +9,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-export const IMPORT_SOURCES = ['chatgpt_web', 'claude_web', 'gemini_web', 'manual'] as const;
+export const IMPORT_SOURCES = ['chatgpt_web', 'claude_web', 'gemini_web', 'browser_local', 'manual'] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
 
 export class ImportedErrorItemDto {

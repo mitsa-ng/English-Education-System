@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FileDown,
   FileText,
+  Laptop,
   Lock,
   Paperclip,
   RefreshCw,
@@ -57,6 +58,12 @@ import type {
 } from '@/types/api';
 import { isMediaFile, MediaAttachment } from '@/components/common/MediaAttachment';
 import { useFormDraft } from '@/utils/formDraft';
+import {
+  checkEssayLocally,
+  LocalCheckError,
+  stopLocalCheck,
+  type LocalCheckProgress,
+} from '@/utils/localEssayCheck';
 import { ASSIGNMENT_TYPE_LABELS, isLongEnglish } from '@/utils/questions';
 import { QuestionAssistReview } from '@/components/teacher/QuestionAssistReview';
 
@@ -227,6 +234,12 @@ export function GradingWorkspacePage() {
     useState<ImportAnalysisSource>('chatgpt_web');
   const [webImportRaw, setWebImportRaw] = useState<string>('');
   const [isImportingWeb, setIsImportingWeb] = useState<boolean>(false);
+
+  // 在這台電腦上檢查作文的進度；離開批改頁就停止，把記憶體還給電腦
+  const [localCheck, setLocalCheck] = useState<(LocalCheckProgress & { id: string; name: string }) | null>(null);
+  const selectedIdRef = useRef(selectedSubmissionId);
+  selectedIdRef.current = selectedSubmissionId;
+  useEffect(() => stopLocalCheck, []);
 
   // Grading form state
   const [gradeInput, setGradeInput] = useState<string>('');
@@ -456,6 +469,11 @@ export function GradingWorkspacePage() {
 
   const handleTriggerAnalysis = async (longAnswers = false) => {
     if (!submission) return;
+    // 兩邊同時跑，後存的會蓋掉先存的
+    if (localCheck?.id === submission.id) {
+      toast.info('這台電腦正在檢查這篇作文，請等它完成或先按「停止」。');
+      return;
+    }
     setIsTriggeringAnalysis(true);
     try {
       const hasText = Boolean(submission.content && submission.content.trim().length > 0);
@@ -527,6 +545,38 @@ export function GradingWorkspacePage() {
       toast.error(getErrorMessage(err, '匯入失敗，請確認貼上的回覆包含合法 JSON 陣列'));
     } finally {
       setIsImportingWeb(false);
+    }
+  };
+
+  const handleLocalCheck = async () => {
+    const essay = submission?.content;
+    if (!submission || !essay) return;
+    const { id } = submission;
+    // 剛按下一位、新的還沒載入時，activeRow 已經是另一位學生
+    const name = submittedRows.find((r) => r.submissionId === id)?.name ?? '學生';
+    setLocalCheck({ id, name, text: '正在準備 AI 模型' });
+    try {
+      const errors = await checkEssayLocally(essay, (progress) => setLocalCheck({ id, name, ...progress }));
+      if (!errors) return;
+      if ((await submissionsApi.get(id)).content !== essay) {
+        toast.warning(`${name}在檢查途中重新繳交了作文，請重新整理後再檢查一次。`);
+        return;
+      }
+      const imported = await analysisApi.importResult(id, { source: 'browser_local', errors });
+      // 檢查時老師可能已經換到別的學生
+      if (selectedIdRef.current === id) setAnalysis(imported);
+      toast.success(errors.length ? `${name}的作文檢查好了，找到 ${errors.length} 處` : `${name}的作文沒有找到錯誤`);
+    } catch (err) {
+      toast.error(
+        err instanceof LocalCheckError
+          ? err.message
+          : getErrorMessage(
+              err,
+              '沒有檢查完，可能是記憶體或硬碟空間不夠，或網路中斷。可以再試一次（下載過的部分會留著），或改用「執行 AI 分析」。',
+            ),
+      );
+    } finally {
+      setLocalCheck(null);
     }
   };
 
@@ -1252,6 +1302,34 @@ export function GradingWorkspacePage() {
                   </Card>
                 )}
 
+                {/* 放在分析面板外面：換到沒有面板的學生時，進度和停止鈕還在 */}
+                {localCheck && (
+                  <div className="flex items-center gap-3 rounded-xl border border-outline-variant bg-surface-container p-4">
+                    {localCheck.value === undefined && <Spinner size="sm" aria-hidden="true" />}
+                    <div className="min-w-0 flex-1">
+                      <p role="status" className="text-sm text-on-surface">
+                        {localCheck.name}的作文：{localCheck.text}
+                      </p>
+                      {localCheck.value !== undefined && (
+                        <progress
+                          className="mt-2 block h-2 w-full appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-outline-variant [&::-webkit-progress-value]:bg-primary"
+                          value={localCheck.value}
+                          aria-label={localCheck.text}
+                        />
+                      )}
+                      <p className="mt-1 text-xs text-on-surface-variant">
+                        {localCheck.value !== undefined && `完成 ${Math.floor(localCheck.value * 100)}%。`}
+                        可以先批改其他學生，但不要離開批改頁。
+                      </p>
+                    </div>
+                    {/* 按下的那顆按鈕會消失，焦點要接到這裡 */}
+                    {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+                    <Button variant="outline" autoFocus onClick={stopLocalCheck}>
+                      停止
+                    </Button>
+                  </div>
+                )}
+
                 {/* AI Analysis Panel */}
                 {submission && !isLoadingDetail && !showAiPanel && (
                   <Button
@@ -1328,6 +1406,25 @@ export function GradingWorkspacePage() {
                         >
                           用 ChatGPT / Claude 網頁訂閱批改（免 API 費）
                         </Button>
+                        {!localCheck && Boolean(submission.content?.trim()) && (
+                          <>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              fullWidth
+                              className="mt-2"
+                              disabled={isAnalyzing || isTriggeringAnalysis}
+                              onClick={() => void handleLocalCheck()}
+                              leftIcon={<Laptop className="w-4 h-4" aria-hidden="true" />}
+                            >
+                              在這台電腦上檢查作文
+                            </Button>
+                            <p className="mt-1.5 text-xs text-on-surface-variant">
+                              作文不會送到 AI 公司，也不用金鑰。第一次要下載約 5 GB，之後一篇約一分鐘，看電腦速度。需要電腦版
+                              Chrome 或 Edge，記憶體建議 16 GB 以上。
+                            </p>
+                          </>
+                        )}
                       </div>
                       )}
                     </CardHeader>

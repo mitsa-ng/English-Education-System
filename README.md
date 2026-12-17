@@ -20,8 +20,8 @@
 - 兩邊都選免費方案。**不要綁信用卡**：沒綁卡，用完免費額度只會暫停；綁了卡，超過的流量會收費。
 - **不要用來辦正式考試。** 免費主機比較慢，40 人同時登入，最慢的要等約 30 秒。
 - 15 分鐘沒人用，網站會休眠，下一個人打開要等約 1 分鐘。
-- 大約一週沒人用，資料庫會暫停。寒暑假後要到 Supabase 按恢復。
-- 這個站讀不了照片和掃描檔，上傳考卷請用 Word 或文字檔。
+- 大約一週沒人用，資料庫會暫停。寒暑假後要到 Supabase 的專案畫面按恢復（Restore）。
+- 這個站讀不了照片和掃描檔，上傳考卷請用 Word、文字檔，或能選取文字的 PDF。
 
 請用電腦操作。Supabase 和 Render 的畫面是英文，下面的粗體字就是要找的按鈕。如果瀏覽器自動翻譯成中文，請先關掉翻譯。
 
@@ -37,28 +37,29 @@
    | **Database password** | 自己想一組 16 個字以上的密碼，**只用英文字母和數字**。先記在安全的地方，步驟 3 會用到 |
    | **Region** | 按 **Need a specific region?**，選 **Southeast Asia (Singapore)** |
    | **Enable Data API** | 取消勾選 |
+   | 其他欄位，例如 **GitHub** | 不用管 |
 
 4. 按 **Create new project**，等幾分鐘。如果一直顯示 Coming up，重新整理頁面。
 
 ### 步驟 2：打開 Render 的部署表單
 
-1. 打開 [render.com](https://render.com)，註冊並登入。如果要求信用卡，先停下來，不要填。
+1. 打開 [render.com](https://render.com)，註冊並登入。如果一定要信用卡才能繼續，就不要填，改成[用自己的電腦架站](deploy/README.md)。
 2. 按下面的按鈕：
 
    [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/mitsa-ng/English-Education-System)
 
-3. **Blueprint Name** 填 `english-class`。
+3. **Blueprint Name** 填 `english-class`，**Branch** 和 **Blueprint Path** 不用改。
 4. 往下會看到五個空格。**先不要按部署，也不要關掉這個分頁。**
 
 ### 步驟 3：把五個值從 Supabase 貼到 Render
 
-再開一個分頁回到 Supabase，一次複製一個，貼到 Render 對應的空格。貼完離開空格後，內容會變成圓點，這是正常的。
+再開一個分頁回到 Supabase，一次複製一個，貼到 Render 對應的空格。點到別的地方後，貼好的內容會變成圓點，這是正常的。
 
 **第一個值：資料庫**
 
-1. 在 Supabase 的專案畫面，按上方的 **Connect**，選 **Direct**，再選 **Session pooler**。
+1. 在 Supabase 的專案畫面，按上方的 **Connect**，選 **Direct**，再把下方的 **Connection Method** 改成 **Session pooler**。
 2. 複製 `postgresql://` 開頭的那一整行，貼到 Render 的 `DATABASE_URL`。
-3. 在 Render 的空格裡，把 `[YOUR-DATABASE-PASSWORD]`（包含前後的中括號）換成步驟 1 的密碼。
+3. **先不要點別的地方**，直接在同一格把 `[YOUR-DATABASE-PASSWORD]`（包含前後的中括號）換成步驟 1 的密碼。如果已經變成圓點，整格清空，重新貼一次。
 
 **其他四個值：檔案**
 
@@ -69,24 +70,24 @@
 | `MINIO_ENDPOINT` | **Endpoint** |
 | `MINIO_REGION` | **Region** |
 | `MINIO_ACCESS_KEY` | 按 **New access key**，名稱填 `render`，按 **Create**，複製 **Access key ID** |
-| `MINIO_SECRET_KEY` | 同一個視窗的 **Secret access key**。它只會出現一次，貼好再關視窗 |
+| `MINIO_SECRET_KEY` | 同一個視窗的 **Secret access key**。它只會出現一次，貼好再關視窗。不小心關掉了，就再按一次 **New access key**，兩格都換成新的 |
 
 這五個值等於全班資料的鑰匙，不要傳給別人，也不要貼到聊天視窗。
 
 ### 步驟 4：部署，然後馬上註冊
 
 1. 回到 Render，按 **Deploy Blueprint**。
-2. 點進 `english-class`，確認名稱下方寫著 **Free**。
+2. 按左邊的 **Resources**，點進列表裡的 `english-class`，確認名稱下方寫著 **Free**。
 3. 約 2 分鐘後，打開頁面上 `https://` 開頭、`.onrender.com` 結尾的網址。這就是你的站。
 4. **立刻註冊你的老師帳號。** 第一個註冊的人就是這個站的老師，之後其他老師不能再註冊。
 
 ### 步驟 5：確認能用，再給學生
 
 1. 建立一個班級和一份作業，附上一張圖片。
-2. 重新打開那份作業，看得到圖片就完成了。看不到的話，多半是 `MINIO_` 開頭的值貼錯。
+2. 重新打開那份作業，看得到圖片就完成了。看不到的話，多半是 `MINIO_` 開頭的值貼錯，到 Render 這個服務左邊的 **Environment** 修改。
 3. 把網址和班級邀請碼給學生。
 
-**每週在教師首頁按一次「下載備份」。** 免費方案不會自動備份。更新、還原和打不開時的處理，見[維護說明](deploy/FREE-CLOUD.md)。
+**每週在教師首頁按一次「下載備份」。** 免費方案不會自動備份。備份不含檔案，包括學生交的作業檔，所以不要刪除 Supabase 的專案。更新、還原和打不開時的處理，見[維護說明](deploy/FREE-CLOUD.md)。
 
 ## 交給 AI 智能體
 
@@ -94,26 +95,32 @@
 
 > 請讀 https://raw.githubusercontent.com/mitsa-ng/English-Education-System/main/README.md ，照「用免費雲端架站」的步驟幫我架站，並遵守「給智能體的規則」。只用免費方案，註冊、登入和密碼由我自己操作。
 
-你只需要自己做三件事：登入 Supabase 和 Render、輸入資料庫密碼、註冊老師帳號。
+這四件事要你自己做，智能體會在輪到時請你操作：
+
+1. 註冊並登入 Supabase 和 Render。
+2. 輸入資料庫密碼：建立 Supabase 專案時一次，貼 `DATABASE_URL` 時一次。
+3. 按 **New access key**，把兩把金鑰貼到 Render。
+4. 網站上線後，註冊你的老師帳號。
 
 ### 給智能體的規則
 
 1. **不花錢。** 只選免費方案。出現付款、綁卡或升級畫面時，停下來問老師。
-2. **不碰密碼。** 註冊、登入、驗證碼和資料庫密碼由老師自己輸入，不要請老師貼到對話裡。
-3. **不留下金鑰。** 可以用剪貼簿把 Supabase 的值直接貼到 Render，但不要讀出、截圖、記錄或寫進檔案。貼完清空剪貼簿。
+2. **不碰密碼和金鑰。** 登入資料、驗證碼、資料庫密碼、Access key ID 和 Secret access key，都由老師自己輸入或貼上。不要請老師貼到對話裡。
+3. **不留下密碼和金鑰。** 這些內容出現在畫面上時不要截圖，也不要讀出、記錄或寫進檔案。輪到老師操作時先停下來，等老師說好了再繼續。
 4. **不刪除、不重設。** 包括 Supabase 的專案、資料庫、儲存空間，以及 Render 的服務。重設資料庫密碼會讓舊密碼失效，要先得到老師同意。
 5. **不放寬權限。** 不要更動資料庫的 `ees` schema，也不要公開 `ees-attachments` 儲存空間。
 6. **不代替老師註冊。** 網站上線後，請老師立刻自己註冊。
-7. 畫面和步驟不同時，以 Supabase 和 Render 的官方文件為準，並告訴老師哪裡不同。
+7. **不重複建立。** 先看有沒有 `english-class` 的專案或服務，有就接著做，不要再建一個。
+8. 畫面和步驟不同時，參考 Supabase 和 Render 的官方文件，告訴老師哪裡不同。前面七條仍然要遵守。
 
 檢查方式，`網址` 換成 Render 給的網址：
 
 | 檢查 | 正常結果 |
 |---|---|
 | `GET 網址/v1/health` | `{"status":"ok", …}`。休眠後第一次要等約 1 分鐘 |
-| `GET 網址/v1/discovery` | `needsSetup` 為 `true` 表示還沒有老師註冊，註冊後會變成 `false` |
+| `GET 網址/v1/discovery` | 註冊前 `needsSetup` 是 `true`。老師註冊後是 `false`，而且 `teacherName` 是老師的名字。名字不對，代表被別人搶先註冊，不要把網址給學生 |
 | Render 服務頁 | 標示 **Free**，狀態為 Live |
-| 步驟 5 的圖片 | 重新打開作業後看得到 |
+| 步驟 5 的圖片 | 請老師自己做，重新打開作業後看得到 |
 
 完成後告訴老師：網址、上面四項的結果、沒做到的部分，以及每週要下載備份。部署設定在 [render.yaml](render.yaml)，疑難排解見[維護說明](deploy/FREE-CLOUD.md)。
 

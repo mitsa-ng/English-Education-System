@@ -409,6 +409,22 @@ describe('Grades / Announcements / Analytics e2e (M5)', () => {
       expect(teacherView.body.scoreTrends.length).toBeGreaterThanOrEqual(2);
       expect(res.body.summary.totalAnalyses).toBe(0);
       expect(res.body.summary.errorRateChange).toBeNull();
+
+      // 作文的分析算進趨勢；題目型長篇回答的檢查只給老師看，不算
+      const submission = await prisma.submission.findFirstOrThrow({ where: { assignmentId: preAssignmentId } });
+      const teacher = await prisma.user.findFirstOrThrow({ where: { role: 'TEACHER' } });
+      const summary = { wordCount: 50, spellingCount: 1, grammarCount: 2, semanticCount: 0 };
+      for (const resultJson of [{ errors: [], summary }, { errors: [], summary, items: [] }]) {
+        await prisma.analysisResult.create({
+          data: { submissionId: submission.id, requestedByUserId: teacher.id, language: 'en', status: 'COMPLETED', resultJson },
+        });
+      }
+      const owner = await prisma.student.findUniqueOrThrow({ where: { id: submission.studentId } });
+      const after = await request(app.getHttpServer())
+        .get(`/v1/students/${owner.id}/progress`)
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .expect(200);
+      expect(after.body.summary.totalAnalyses).toBe(1);
     });
 
     it('pre-post：配對統計結構完整；同一作業 400；不存在 404', async () => {

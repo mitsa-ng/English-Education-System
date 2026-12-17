@@ -596,13 +596,13 @@ describe('GradingWorkspacePage', () => {
     await screen.findByText('教師評分與評語');
   }
 
-  it('一般作業：只交檔案時收成按鈕，按了才出現 AI 作文錯誤分析', async () => {
+  it('一般作業：沒有長篇英文時收成按鈕，按了才出現 AI 作文錯誤分析', async () => {
     const user = userEvent.setup();
     await openGrading({ type: 'GENERAL' }, { content: '老師我抄完了 apple banana' });
     expect(screen.queryByText('AI 作文錯誤分析')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /檢查英文寫作/ }));
     expect(screen.getByText('AI 作文錯誤分析')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '執行 AI 分析' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '執行 AI 分析' })).toHaveFocus();
   });
 
   it('一般作業寫了長篇英文、作文：直接出現 AI 作文錯誤分析', async () => {
@@ -625,9 +625,10 @@ describe('GradingWorkspacePage', () => {
       },
     });
     const reading = { type: 'READING' as const, questions: [{ id: 'q1', prompt: 'Why?' }] };
-    await openGrading(reading, { answers: { q1: LONG } }, result(21));
+    await openGrading(reading, { answers: { q1: LONG.replace('went', 'goed') } }, result(21));
     expect(await screen.findByText('AI 作文錯誤分析（長篇回答）')).toBeInTheDocument();
     expect(screen.getByText('goed')).toBeInTheDocument();
+    expect(screen.getByText('第 1 題')).toBeInTheDocument();
     expect(screen.getByText(/已作答 1 \/ 1 題/)).toBeInTheDocument();
     cleanup();
 

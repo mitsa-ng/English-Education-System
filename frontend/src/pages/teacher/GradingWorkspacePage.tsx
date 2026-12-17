@@ -358,10 +358,10 @@ export function GradingWorkspacePage() {
   const loadSubmissionDetail = useCallback(async () => {
     clearPollTimer();
     setFocusedErrorIdx(null);
+    setAnalysis(null); // 換學生時先清掉，否則會閃過前一位的分析
 
     if (!selectedSubmissionId) {
       setSubmission(null);
-      setAnalysis(null);
       setGradeInput('');
       setFeedbackInput('');
       setDetailError(null);
@@ -650,6 +650,13 @@ export function GradingWorkspacePage() {
   const currentQuestions = currentAssignment?.questions ?? [];
   const analyzingLabel = currentAssignment ? ASSIGNMENT_TYPE_LABELS[currentAssignment.type] : '作業';
   const questionMode = currentQuestions.length > 0;
+  /** 長篇回答的錯誤出現在哪幾題。 */
+  const questionNumbersWith = (text: string): string => {
+    const numbers = currentQuestions.flatMap((q, i) =>
+      !q.options?.length && submission?.answers?.[q.id]?.includes(text) ? [i + 1] : [],
+    );
+    return numbers.length > 0 ? `第 ${numbers.join('、')} 題` : '';
+  };
   const hasOpenQuestion = currentQuestions.some((q) => !q.options?.length);
   // 一般作業多半是抄寫、照片或檔案，寫了長篇英文、分析過或老師按開才需要這一塊
   const showAiPanel =
@@ -982,7 +989,7 @@ export function GradingWorkspacePage() {
                         <CardDescription>
                           {questionMode
                             ? '逐題顯示學生作答、答案與 AI 建議。AI 只給建議，分數請自行填寫。'
-                            : '點擊彩色標記可對應到 AI 的錯誤建議。'}
+                            : errorsList.length > 0 && '點擊彩色標記可對應到 AI 的錯誤建議。'}
                         </CardDescription>
                       </CardHeader>
 
@@ -1207,7 +1214,7 @@ export function GradingWorkspacePage() {
                 )}
 
                 {/* AI Analysis Panel */}
-                {submission && !showAiPanel && (
+                {submission && !isLoadingDetail && !showAiPanel && (
                   <Button
                     variant="outline"
                     fullWidth
@@ -1229,6 +1236,9 @@ export function GradingWorkspacePage() {
                         <Button
                           variant={analysis ? 'outline' : 'primary'}
                           size="sm"
+                          // 按「檢查英文寫作」後那顆按鈕會消失，焦點要接到這裡
+                          // eslint-disable-next-line jsx-a11y/no-autofocus
+                          autoFocus={essayCheckFor === submission.id}
                           isLoading={isTriggeringAnalysis || isAnalyzing}
                           loadingText={isAnalyzing ? '分析中...' : '送出中...'}
                           onClick={() => void handleTriggerAnalysis()}
@@ -1429,7 +1439,11 @@ export function GradingWorkspacePage() {
                                         <Badge variant={meta.badgeVariant} size="sm">
                                           {meta.label}
                                         </Badge>
-                                        {!questionMode && typeof err.offset === 'number' && (
+                                        {questionMode ? (
+                                          <span className="text-[11px] text-on-surface-variant">
+                                            {questionNumbersWith(err.original)}
+                                          </span>
+                                        ) : typeof err.offset === 'number' && (
                                           <span className="text-[11px] font-mono text-on-surface-variant">
                                             位置 offset {err.offset}
                                           </span>

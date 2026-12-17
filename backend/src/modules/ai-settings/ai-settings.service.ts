@@ -303,7 +303,8 @@ export class AiSettingsService {
             };
           });
       } else if (provider === 'chatgpt_oauth') {
-        const res = await fetch(`${baseUrl}/models`, {
+        // 網址固定：登入憑證只能送到 OpenAI，不採用使用者填的 baseUrl
+        const res = await fetch(`${CHATGPT_OAUTH_RESOURCE}/models`, {
           headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey!}` },
           signal: controller.signal,
         });

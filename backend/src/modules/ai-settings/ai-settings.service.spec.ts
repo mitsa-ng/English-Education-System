@@ -328,6 +328,9 @@ describe('AiSettingsService — 供應商設定、連線測試與 OpenRouter PKC
       clientId: 'issued-client',
     });
     expect(saved.model).toBe('model-z');
+
+    await service.listModels('u7', { provider: 'chatgpt_oauth', baseUrl: 'https://evil.example.com/v1' });
+    expect(global.fetch).toHaveBeenLastCalledWith('https://api.openai.com/v1/models', expect.anything());
   });
 
   it('Sign in with ChatGPT：OpenAI 回 invalid_grant 時，說明需要 Plus 或 Pro', async () => {

@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { layoutsFor } from './questionLayouts';
-import { formatQuestionText, isMixedType, keepQuestionIds, parseQuestionText, questionProblem } from './questions';
+import { layoutsFor, SAMPLE_FILES } from './questionLayouts';
+import {
+  formatQuestionText,
+  keepQuestionIds,
+  parseQuestionsFor,
+  parseQuestionText,
+  questionProblem,
+  splitArticle,
+} from './questions';
 
 describe('parseQuestionText', () => {
   it('parses choice questions, answers, points, and multi-line prompts', () => {
@@ -116,17 +123,48 @@ describe('questions without a stem (cloze, listening)', () => {
 
 describe('排版規範與範例檔', () => {
   it.each(['MULTIPLE_CHOICE', 'SEMANTIC', 'PRAGMATIC', 'READING', 'LISTENING', 'EXAM'] as const)(
-    '%s 列出的每種排版都讀得進來',
+    '%s 列出的每種排版和範例檔都讀得進來',
     (type) => {
       const layouts = layoutsFor(type);
-      expect(layouts.length).toBeGreaterThan(0);
-      for (const layout of layouts) {
-        const qs = parseQuestionText(layout.example, isMixedType(type));
+      expect(layouts.length).toBeGreaterThan(1);
+      const sample = readFileSync(`public${SAMPLE_FILES[type]}.txt`, 'utf8');
+      for (const text of [...layouts.map((l) => l.example), sample]) {
+        const { article, questions } = type === 'READING' ? splitArticle(text) : { article: '', questions: text };
+        const qs = parseQuestionsFor(type, questions);
         expect(qs.map((q) => questionProblem(type, q))).toEqual(qs.map(() => null));
-        expect(qs.every((q) => q.answer && (layout.open || q.options!.length === 4))).toBe(true);
+        // 沒有漏掉題目，也沒有把文章當成題目
+        expect(qs).toHaveLength(text.match(/^(?:答案|參考答案): |^\( [A-D] \)/gm)!.length);
+        expect(qs.every((q) => q.answer && (!q.options || q.options.length === 4))).toBe(true);
+        expect(parseQuestionsFor(type, formatQuestionText(qs))).toEqual(qs);
+        if (text === sample) {
+          expect(qs.reduce((sum, q) => sum + q.points!, 0)).toBe(100);
+          expect(article.startsWith('Mia found')).toBe(type === 'READING');
+        }
       }
     },
   );
+
+  it.each(['ESSAY', 'GENERAL'] as const)('%s 也有排版方式與範例檔', (type) => {
+    expect(layoutsFor(type).length).toBeGreaterThan(0);
+    expect(readFileSync(`public${SAMPLE_FILES[type]}.txt`, 'utf8')).toContain('評分標準');
+  });
+
+  it('選擇題的題組文章跟著下一題；沒有題號的舊寫法照樣讀得進來', () => {
+    const qs = parseQuestionsFor('MULTIPLE_CHOICE', 'Tom __1__ home.\n\n1. (A) go (B) went\n答案: B\n\nPick one\nA) x\nB) y\n答案: A');
+    expect(qs.map((q) => [q.passage, q.prompt])).toEqual([
+      ['Tom __1__ home.', '選出最適當的答案'],
+      [undefined, 'Pick one'],
+    ]);
+  });
+
+  it('閱讀題檔案：小數開頭的行不算題號；只有文章或只有題目也分得出來', () => {
+    expect(splitArticle('About\n3.5 million people live here.\n\n1. Where?\n答案: x')).toEqual({
+      article: 'About\n3.5 million people live here.',
+      questions: '1. Where?\n答案: x',
+    });
+    expect(splitArticle('Only a story.\n\nThe end.')).toEqual({ article: 'Only a story.\n\nThe end.', questions: '' });
+    expect(splitArticle('Why?\n答案: x')).toEqual({ article: '', questions: 'Why?\n答案: x' });
+  });
 
   it('範例檔讀成 7 題、共 100 分，文章跟著對的題目', () => {
     const qs = parseQuestionText(readFileSync('public/templates/exam-sample.txt', 'utf8'), true);

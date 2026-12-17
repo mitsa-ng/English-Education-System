@@ -160,12 +160,16 @@ export function keepQuestionIds(
  * 非選項 / 答案 / 配分的行都併入題幹（閱讀題可多行）。
  * withPassages：沒有題號、選項、答案、配分的段落是題組文章或大題說明，放在下一題前面。
  */
-export function parseQuestionText(text: string, withPassages = false): AssignmentQuestion[] {
+export function parseQuestionText(
+  text: string,
+  withPassages = false,
+  numbered = withPassages,
+): AssignmentQuestion[] {
   const blocks: { block: string; passage?: string }[] = [];
   let pending: string[] = [];
   // 掃描檔辨識常在括號裡多空格：「( B) goes」
   const clean = text.replace(/\r\n/g, '\n').replace(/([(（])[ \t]*([A-Ha-h])[ \t]*([)）])/g, '$1$2$3');
-  for (const block of splitBlocks(clean, withPassages)) {
+  for (const block of splitBlocks(clean, numbered)) {
     if (withPassages && isPassage(block)) {
       pending.push(block);
       continue;
@@ -205,6 +209,21 @@ export function parseQuestionText(text: string, withPassages = false): Assignmen
       ...(points !== undefined ? { points } : {}),
     };
   });
+}
+
+/** 依作業類型讀題。選擇題也能放克漏字和題組文章，但不要求每題都有題號。 */
+export const parseQuestionsFor = (type: AssignmentType, text: string): AssignmentQuestion[] =>
+  parseQuestionText(text, isMixedType(type) || type === 'MULTIPLE_CHOICE', isMixedType(type));
+
+/** 閱讀題的檔案：第一個題號之前是文章，之後是題目。「3.5 million」這種小數不算題號。 */
+export function splitArticle(text: string): { article: string; questions: string } {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const at = lines.findIndex((l) => NUMBER_PREFIX_RE.test(l.trim()) && !/^\d+\.\d/.test(l.trim()));
+  if (at >= 0) {
+    return { article: lines.slice(0, at).join('\n').trim(), questions: lines.slice(at).join('\n').trim() };
+  }
+  // 都沒有題號：有選項或答案的是題目，否則整份是文章
+  return isPassage(text) ? { article: text.trim(), questions: '' } : { article: '', questions: text.trim() };
 }
 
 /** parseQuestionText 的反向，編輯既有作業時回填文字框。 */

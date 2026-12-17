@@ -1,0 +1,23 @@
+main { padding-block: clamp(1.5rem, 4vw, 3rem) clamp(4rem, 8vw, 6rem); }
+.drop { display: grid; justify-items: center; gap: 1rem; margin-top: 2rem; padding: clamp(2rem, 6vw, 4rem) 1.25rem; border: 2px dashed var(--line); border-radius: 16px; background: var(--low); color: var(--muted); text-align: center; cursor: pointer; }
+.drop:hover, .drop.over { border-color: var(--primary); }
+.drop:focus-within { outline: 3px solid var(--primary); outline-offset: 3px; }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.drop .button { display: inline-flex; align-items: center; min-height: 48px; }
+button { font: inherit; min-height: 48px; border: 0; cursor: pointer; }
+button.button { font-weight: 700; }
+.plain { padding-inline: 1rem; background: none; color: var(--primary); text-decoration: underline; text-underline-offset: .2em; }
+#status { min-height: 1.75em; margin-top: 1.25rem; font-weight: 700; }
+#problems { margin: .5rem 0 0; padding: 0; list-style: none; color: var(--mark); }
+.bar { position: sticky; top: 0; display: flex; gap: .75rem; padding-block: .75rem; background: var(--surface); }
+.sheet-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1rem; padding-bottom: 2rem; }
+.sheet-row > * { min-width: 0; }
+.sheet-row > div { display: flex; flex-direction: column; }
+.sheet-row img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+.sheet-row label { margin-bottom: .5rem; font-weight: 700; overflow-wrap: anywhere; }
+textarea { flex: 1; width: 100%; min-height: 24rem; padding: 1rem; border: 1px solid var(--line); border-radius: 8px; background: light-dark(#fff, #1c1b1f); color: var(--text); font: 1rem/1.7 ui-monospace, 'SF Mono', Menlo, Consolas, 'Noto Sans TC', monospace; resize: vertical; }
+.tips { margin-top: 3rem; }
+.tips h2 { font-size: 1.35rem; }
+.tips ul { margin: 1rem 0 0; padding-left: 1.25rem; max-width: 42rem; color: var(--muted); }
+.tips li + li { margin-top: .5rem; }
+@media (max-width: 48rem) { .sheet-row { grid-template-columns: 1fr; } }

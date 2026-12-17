@@ -114,6 +114,7 @@ export class AnalyzerHttpClient implements AnalysisEngine {
   async extractText(file: ExtractTextInput): Promise<ExtractTextOutput> {
     const form = new FormData();
     form.append('file', new Blob([file.data as BlobPart], { type: file.mimeType }), file.filename);
+    if (file.llmConfig) form.append('llmConfig', JSON.stringify(file.llmConfig));
     return this.request<ExtractTextOutput>(`/internal/extract-text`, FILE_TIMEOUT_MS, { method: 'POST', body: form });
   }
 

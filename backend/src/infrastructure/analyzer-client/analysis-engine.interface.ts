@@ -108,12 +108,16 @@ export interface ExtractTextInput {
   data: Uint8Array;
   filename: string;
   mimeType: string;
+  /** 沒有裝文字辨識的站，用這個 AI 服務讀照片與掃描頁。 */
+  llmConfig?: LlmConfigPayload;
 }
 
 export interface ExtractTextOutput {
   text: string;
   /** 檔案裡沒有讀入的圖片張數。 */
   imageCount: number;
+  /** 有一部分是 AI 看圖抄下來的，可能抄錯或自己補字。 */
+  readByAi?: boolean;
 }
 
 export interface ChatInput {

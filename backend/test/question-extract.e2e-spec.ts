@@ -62,6 +62,21 @@ describe('讀取考卷檔案 e2e', () => {
     expect(extractText).not.toHaveBeenCalled();
   });
 
+  it('帶上老師自己連結的 AI 服務；還沒連結時不帶', async () => {
+    extractText.mockResolvedValue({ text: '1. x', imageCount: 0, readByAi: true });
+    await send(teacher).expect(200);
+    expect(extractText).toHaveBeenLastCalledWith(expect.objectContaining({ llmConfig: undefined }));
+    await request(app.getHttpServer())
+      .put('/v1/ai-settings')
+      .set('Authorization', `Bearer ${teacher}`)
+      .send({ provider: 'gemini', apiKey: 'test-key', model: 'm' })
+      .expect(200);
+    expect((await send(teacher).expect(200)).body.readByAi).toBe(true);
+    expect(extractText).toHaveBeenLastCalledWith(
+      expect.objectContaining({ llmConfig: expect.objectContaining({ provider: 'gemini', apiKey: 'test-key', model: 'm' }) }),
+    );
+  });
+
   it('檔案問題把原因告訴老師；服務沒開時請老師改用貼上', async () => {
     extractText.mockRejectedValueOnce(new AnalyzerHttpError(422, 'ANALYZER_EXTRACT_FAILED', '這份 PDF 有密碼保護'));
     expect((await send(teacher).expect(422)).body.error.message).toBe('這份 PDF 有密碼保護');

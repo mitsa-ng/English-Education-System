@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<!-- 只准連到本站和下載程式的 CDN，照片沒有別的地方可以送 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: https://cdn.jsdelivr.net 'unsafe-eval'; worker-src blob: https://cdn.jsdelivr.net; connect-src 'self' blob: data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; style-src 'self'; font-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>照片轉文字｜英語教學輔助系統</title>
+<meta name="description" content="把考卷照片和掃描檔讀成文字，貼到題目欄就能用。辨識在你的電腦上跑，照片不會上傳。">
+<link rel="icon" href="../images/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="tool.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top wrap">
+  <a class="brand" href="../"><img src="../images/icon.svg" alt="" width="36" height="36">英語教學輔助系統</a>
+</header>
+<main class="wrap">
+  <h1>照片轉文字</h1>
+  <p class="lead">把考卷照片或掃描檔讀成文字，貼到題目欄就能用。照片只在這台電腦上處理，不會上傳。</p>
+
+  <label id="drop" class="drop">
+    <input id="files" type="file" multiple accept="image/*,.pdf">
+    <span class="button">選擇照片或 PDF</span>
+    <span>也可以把檔案拖進來，或直接貼上截圖。</span>
+  </label>
+  <noscript><p class="note">這個工具要開啟 JavaScript 才能用。</p></noscript>
+
+  <p id="status" role="status"></p>
+  <ul id="problems" role="alert"></ul>
+
+  <section id="result" hidden aria-label="讀到的文字">
+    <div class="bar">
+      <button id="copy" type="button" class="button">複製全部文字</button>
+      <button id="clear" type="button" class="plain">全部清除</button>
+    </div>
+    <div id="pages"></div>
+  </section>
+  <template id="page">
+    <section class="sheet-row">
+      <img>
+      <div><label></label><textarea spellcheck="false"></textarea></div>
+    </section>
+  </template>
+
+  <section class="tips">
+    <h2>讀得準的拍法</h2>
+    <ul>
+      <li>一張拍一頁，紙張壓平，從正上方拍，字越大越好。</li>
+      <li>避開手的影子和反光。有掃描功能的手機，用掃描功能會更清楚。</li>
+      <li>填空的底線常會漏掉，請補成 ____。手寫字、音標和表格也容易讀錯。</li>
+      <li>第一次要下載約 40 MB 的辨識模型，請連 Wi-Fi，用電腦版的 Chrome 或 Edge 開啟。</li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <p class="thanks">感謝點造創意股份有限公司 張庭嘉贊助</p>
+    <p>辨識使用 <a href="https://github.com/PaddlePaddle/PaddleOCR">PaddleOCR</a>（Apache 2.0）。<a href="https://github.com/mitsa-ng/English-Education-System/issues">回報問題</a></p>
+  </div>
+</footer>
+</body>
+</html>

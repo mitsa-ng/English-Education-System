@@ -126,9 +126,10 @@ modules/analysis（NestJS）              analyzer sidecar（FastAPI）
 
 ### 2.3.1 `POST /internal/extract-text` — 讀出考卷檔案的文字（同步）
 
-`multipart/form-data`，欄位 `file`（docx／pptx／pdf／txt／jpg／png，≤ 20MB，PDF ≤ 30 頁）。不需要 LLM。回應 `{ "text": string, "imageCount": number }`；檔案有問題回 422 `ANALYZER_EXTRACT_FAILED`，`message` 可直接給老師看。
+`multipart/form-data`，欄位 `file`（docx／pptx／pdf／txt／jpg／png，≤ 20MB，PDF ≤ 30 頁）與選填的 `llmConfig`（JSON 字串）。回應 `{ "text": string, "imageCount": number, "readByAi"?: true }`；檔案有問題回 422 `ANALYZER_EXTRACT_FAILED`，`message` 可直接給老師看。
 
 - docx 會還原自動編號（題號、選項代號不在文字裡）與底線空白；pptx 依簡報裡的順序讀每張投影片的文字與表格，投影片之間空一行（不讀備忘稿與圖片裡的字）；PDF 與圖片會還原分行、折行與雙欄順序。
+- 照片與掃描頁：有裝 RapidOCR 的站在本機辨識，不會用到 `llmConfig`。沒有裝的站（單一容器版）把圖縮到長邊 2000 px 後交給 `llmConfig` 的服務抄寫（`analyzer/app/vision.py`），一份最多 10 頁、總共 270 秒；任何一頁失敗就整份失敗，不回傳缺頁的內容。`chatgpt_oauth` 還沒實測過圖片，先不開放。
 - 題目格式不在這裡解析，由前端 `utils/questions.ts` 處理。
 
 ### 2.3.2 `POST /internal/chat` — 教師 AI 助教對話（串流）

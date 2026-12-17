@@ -245,3 +245,13 @@
 - [x] 截圖來自隔離的示範站（1.0.0-beta.7、虛構的班級），AI 結果由 Qwen3.5 4B 實際產生，沒有手寫；介面改版時要重拍
 - 待處理：Ollama 上會先思考的模型，思考就用完 2048 token 時回覆是空的，作文分析會顯示「0 個錯誤」而不是失敗（`analyzer/app/llm_providers.py` 的 `_call_provider_once` 沒看 `done_reason`；實測 qwen3.5:4b）
 - 待處理：AI 助教的對話名稱較長時，桌面版「重新命名」「刪除」按鈕被推到清單外面，看不到也點不到（`AiChatPage.tsx` 的 `#chat-list`）
+
+# 2026-12-18 雲端版用老師的 AI 服務讀照片；照片轉文字工具
+- [x] 沒有裝文字辨識的站（單一容器版），老師上傳的照片和掃描頁改由「AI 服務設定」連結的服務抄寫：`analyzer/app/vision.py`，沿用 AI 助教的串流程式。自己電腦架的站照舊在本機辨識，照片不會送出去
+- [x] 一份最多 10 頁掃描頁、總共 270 秒；任何一頁失敗就整份失敗，不給缺頁的考卷。讀到的文字標明是 AI 抄的
+- [x] 獨立工具 `docs/photo-to-text/`（GitHub Pages）：PP-OCRv6 small 在瀏覽器裡跑，CSP 只准連本站和 jsDelivr。模型放在 repo（31 MB），因為原廠主機從台灣下載要一分多鐘
+- 踩雷：512 MB 容器實測，MuPDF 會快取解碼過的頁（十頁 250 MB）、Pillow 的 thumbnail 不會自動把大照片縮著解碼（4800 萬像素 270 MB），整個網站會卡死。修正後讀檔服務尖峰約 160 MB，同時傳 5 份（4800 萬像素照片、十頁掃描 PDF、PNG）也正常；改 `vision.py` 後要再用 `--memory 512m` 測一次
+- 選 small 不選 tiny（6 MB）：tiny 會黏字（Ihave lived）、把繁體讀成簡體。WebGPU 比 WASM 慢十倍以上，所以固定用 WASM（一頁約 5 秒，M2）
+- `docs/photo-to-text/lines.js` 和 `analyzer/app/extract.py` 的分行規則要一起改
+- 未做：學生交的照片不送 AI（隱私，而且 AI 會順手改掉錯字）；ChatGPT 帳號登入的方式沒有實測過圖片，先不開放
+- 未測：真的手機照片（只用合成的歪斜、陰影、雜訊照片）、手寫、Gemini／OpenAI／Claude 正式服務（請求格式用本機 Qwen3.5 4B 驗證過 Ollama、OpenAI 相容、Anthropic 三種，Gemini 只有單元測試）

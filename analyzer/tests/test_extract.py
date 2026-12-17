@@ -139,10 +139,13 @@ def test_without_ocr_engine_reads_digital_pdf_and_explains_photos(monkeypatch):
     doc.new_page().insert_text((72, 72), "1. She ____ a book.")
     assert "She ____ a book." in extract.extract_text(doc.tobytes(), "a.pdf")["text"]
     scanned = fitz.open()
-    scanned.new_page()
+    scanned.new_page().draw_line((72, 72), (200, 72))
     for data, name in ((b"x", "a.png"), (scanned.tobytes(), "b.pdf")):
-        with pytest.raises(extract.ExtractError, match="讀不了照片"):
+        with pytest.raises(extract.ExtractError, match="連結 AI 服務"):
             extract.extract_text(data, name)
+    # 有一頁讀得到時照讀，並告訴老師有一頁沒有讀入
+    doc.insert_pdf(scanned)
+    assert extract.extract_text(doc.tobytes(), "a.pdf")["imageCount"] == 1
 
 
 def pptx(slides: dict[int, str], order: list[int], media: int = 0) -> bytes:

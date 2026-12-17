@@ -17,7 +17,8 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          // 只清自己的舊版：老師下載的 AI 模型（約 5 GB）也放在 caches 裡
+          .filter((key) => key.startsWith('ees-app-shell-') && key !== CACHE_NAME)
           .map((oldKey) => caches.delete(oldKey)),
       ),
     ),

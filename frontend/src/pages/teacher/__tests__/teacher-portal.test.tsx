@@ -114,6 +114,13 @@ import { GradingWorkspacePage } from '../GradingWorkspacePage';
 import { GradebookPage } from '../GradebookPage';
 import { AnnouncementsPage } from '../AnnouncementsPage';
 import type { FormDraft } from '@/utils/formDraft';
+import { checkEssayLocally, LocalCheckError } from '@/utils/localEssayCheck';
+
+vi.mock('@/utils/localEssayCheck', async (original) => ({
+  ...(await original<typeof import('@/utils/localEssayCheck')>()),
+  checkEssayLocally: vi.fn(),
+  stopLocalCheck: vi.fn(),
+}));
 
 const MOCK_CLASS = {
   id: 'cls-1',
@@ -852,6 +859,84 @@ describe('GradingWorkspacePage', () => {
 
     expect(await screen.findByText('He goes')).toBeInTheDocument();
     expect(screen.getByTitle('點擊檢視第 1 項建議')).toHaveTextContent('He go');
+  });
+
+  it('在這台電腦上檢查作文：存到原本那位學生，不蓋掉老師正在看的另一位；失敗不存', async () => {
+    const user = userEvent.setup();
+    const page = { page: 1, limit: 100, total: 1, totalPages: 1 };
+    vi.mocked(classesApi.list).mockResolvedValue({ data: [MOCK_CLASS], pagination: page });
+    vi.mocked(assignmentsApi.get).mockResolvedValue(MOCK_ASSIGNMENT_PUBLISHED);
+    vi.mocked(assignmentsApi.list).mockResolvedValue({ data: [MOCK_ASSIGNMENT_PUBLISHED], pagination: page });
+    const row = { status: 'SUBMITTED' as const, submittedAt: '2026-10-18T10:00:00.000Z', grade: null };
+    vi.mocked(submissionsApi.listByAssignment).mockResolvedValue({
+      data: [
+        { ...row, submissionId: 'sub-1', studentId: 'stu-1', name: '陳小華' },
+        { ...row, submissionId: 'sub-2', studentId: 'stu-2', name: '林小美' },
+      ],
+      pagination: page,
+    });
+    vi.mocked(submissionsApi.get).mockImplementation(async (id) => ({
+      ...row,
+      id,
+      assignmentId: 'asg-2',
+      studentId: id,
+      content: id === 'sub-1' ? 'He go to park.' : 'I like cats.',
+      feedback: '',
+      attachments: [],
+    }));
+    vi.mocked(analysisApi.getAnalysis).mockResolvedValue(null as never);
+    const errors = [{ type: 'grammar', original: 'He go', suggestion: 'He goes' }];
+    vi.mocked(analysisApi.importResult).mockResolvedValue({
+      id: 'ana-1',
+      submissionId: 'sub-1',
+      status: 'COMPLETED',
+      createdAt: '2026-10-18T10:05:00.000Z',
+      result: {
+        errors: [{ type: 'grammar', original: 'He go', suggestion: 'He goes', offset: 0, length: 5 }],
+        summary: { wordCount: 4, spellingCount: 0, grammarCount: 1, semanticCount: 0 },
+      },
+    });
+    let finish: (found: typeof errors) => void = () => undefined;
+    vi.mocked(checkEssayLocally).mockImplementationOnce((_essay, onProgress) => {
+      onProgress({ text: '正在準備 AI 模型', value: 0.5 });
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/teacher/grading/:assignmentId" element={<GradingWorkspacePage />} />
+      </Routes>,
+      ['/teacher/grading/asg-2'],
+    );
+
+    await user.click(await screen.findByRole('button', { name: '在這台電腦上檢查作文' }));
+    expect(await screen.findByText('陳小華的作文：正在準備 AI 模型')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveValue(0.5);
+    await user.click(screen.getByRole('button', { name: '執行 AI 分析' }));
+    expect(analysisApi.triggerAnalyze).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '下一位' }));
+    expect(await screen.findByText('I like cats.')).toBeInTheDocument();
+    finish(errors);
+    expect(await screen.findByText('陳小華的作文檢查好了，找到 1 處')).toBeInTheDocument();
+    expect(analysisApi.importResult).toHaveBeenCalledWith('sub-1', { source: 'browser_local', errors });
+    expect(screen.queryByText('He goes')).not.toBeInTheDocument();
+
+    vi.mocked(checkEssayLocally).mockRejectedValueOnce(new Error('device lost'));
+    await user.click(await screen.findByRole('button', { name: '在這台電腦上檢查作文' }));
+    expect(await screen.findByText(/沒有檢查完/)).toBeInTheDocument();
+
+    vi.mocked(checkEssayLocally).mockRejectedValueOnce(new LocalCheckError('這個瀏覽器不支援'));
+    await user.click(await screen.findByRole('button', { name: '在這台電腦上檢查作文' }));
+    expect(await screen.findByText('這個瀏覽器不支援')).toBeInTheDocument();
+
+    vi.mocked(checkEssayLocally).mockResolvedValueOnce([]);
+    vi.mocked(submissionsApi.get).mockResolvedValueOnce({ content: 'I like dogs.' } as SubmissionDetail);
+    await user.click(await screen.findByRole('button', { name: '在這台電腦上檢查作文' }));
+    expect(await screen.findByText(/林小美在檢查途中重新繳交了作文/)).toBeInTheDocument();
+    expect(analysisApi.importResult).toHaveBeenCalledTimes(1);
   });
 });
 

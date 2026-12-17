@@ -430,7 +430,7 @@ export interface TriggerAnalysisRequest {
 
 export type TriggerAnalysisResponse = AnalysisResultSummary;
 
-export type ImportAnalysisSource = 'chatgpt_web' | 'claude_web' | 'gemini_web' | 'manual';
+export type ImportAnalysisSource = 'chatgpt_web' | 'claude_web' | 'gemini_web' | 'browser_local' | 'manual';
 
 export interface ImportAnalysisErrorInput {
   type: string;

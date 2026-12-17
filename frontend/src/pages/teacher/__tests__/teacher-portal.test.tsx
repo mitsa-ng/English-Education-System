@@ -496,6 +496,46 @@ describe('AssignmentsPage', () => {
     expect((box as HTMLTextAreaElement).value).toContain('Pick one');
   });
 
+  it('作業匯入：作文放進說明、閱讀題分成文章和題目，範例檔跟著類型換', async () => {
+    const user = userEvent.setup();
+    mockPage();
+    renderWithProviders(<AssignmentsPage />, ['/teacher/assignments']);
+    await user.click(await screen.findByRole('button', { name: '新增作業' }));
+
+    vi.mocked(assignmentsApi.extractQuestions).mockResolvedValueOnce({ text: '題目：My Hero', imageCount: 0 });
+    await user.upload(screen.getByLabelText('上傳作業說明檔案'), new File(['x'], '作文.docx'));
+    expect(await screen.findByText(/學生會看到全部內容/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/題目說明與評分標準/)).toHaveValue('題目：My Hero');
+    expect(screen.getByRole('link', { name: 'Word 檔' })).toHaveAttribute('href', '/templates/essay-sample.docx');
+
+    await user.clear(screen.getByLabelText(/題目說明與評分標準/));
+    await user.selectOptions(screen.getByLabelText('作業類型'), 'READING');
+    expect(screen.getByRole('link', { name: 'Word 檔' })).toHaveAttribute('href', '/templates/reading-sample.docx');
+    vi.mocked(assignmentsApi.extractQuestions).mockResolvedValueOnce({
+      text: 'A short story.\n\n1. Who?\n參考答案: Mia',
+      imageCount: 0,
+    });
+    await user.upload(screen.getByLabelText('上傳題目檔案'), new File(['x'], '閱讀.docx'));
+    expect(await screen.findByText(/已讀到 1 題/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/閱讀文章/)).toHaveValue('A short story.');
+    expect(screen.getByLabelText(/^題目 /)).toHaveValue('1. Who?\n參考答案: Mia');
+  });
+
+  it('作業匯入：讀到一半換類型，文字不會放進別的欄位', async () => {
+    const user = userEvent.setup();
+    mockPage();
+    renderWithProviders(<AssignmentsPage />, ['/teacher/assignments']);
+    await user.click(await screen.findByRole('button', { name: '新增作業' }));
+    let finish: (r: { text: string; imageCount: number }) => void = () => undefined;
+    vi.mocked(assignmentsApi.extractQuestions).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await user.upload(screen.getByLabelText('上傳作業說明檔案'), new File(['x'], '作文.docx'));
+    await user.selectOptions(screen.getByLabelText('作業類型'), 'MULTIPLE_CHOICE');
+    finish({ text: '遲到的文字', imageCount: 0 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByLabelText(/題目說明與評分標準/)).toHaveValue('');
+    expect(screen.getByLabelText(/^題目 /)).toHaveValue('');
+  });
+
   it('分組：帶出目前組別，依數字送出，空白的學生不編組', async () => {
     const user = userEvent.setup();
     mockPage({ ...MOCK_ASSIGNMENT_DRAFT, groups: [{ name: '第 2 組', studentIds: ['stu-0'] }] });

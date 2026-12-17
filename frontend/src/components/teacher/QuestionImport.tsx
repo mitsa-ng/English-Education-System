@@ -1,24 +1,42 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { assignmentsApi } from '@/api';
 import { Button } from '@/components/common';
 import { getErrorMessage } from '@/components/teacher/teacherUtils';
 import type { AssignmentType } from '@/types/api';
 import { layoutsFor } from '@/utils/questionLayouts';
+import { ASSIGNMENT_TYPE_LABELS, isQuestionType } from '@/utils/questions';
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
 interface Props {
   type: AssignmentType;
   disabled: boolean;
-  /** 把讀到的文字接在題目欄後面。 */
+  /** 把讀到的文字放進表單；要放哪一欄由表單依類型決定。 */
   onText: (text: string) => void;
 }
 
-/** 從考卷檔案讀出題目文字，並列出可以用的排版方式與範例檔。 */
+/** 從檔案讀出題目或作業說明，並列出這種類型可以用的排版方式與範例檔。換類型時要換 key。 */
 export function QuestionImport({ type, disabled, onText }: Props): React.ReactElement {
   const [readingName, setReadingName] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 讀到一半關掉表單或換類型時，不要把文字放進別的作業
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const hasQuestions = isQuestionType(type);
+  const label = type === 'EXAM' ? '上傳考卷檔案' : hasQuestions ? '上傳題目檔案' : '上傳作業說明檔案';
+  const target =
+    type === 'READING'
+      ? '系統會讀出文字，文章放進「閱讀文章」，題目放進「題目」'
+      : `系統會讀出文字，放進${hasQuestions ? '題目欄' : '題目說明'}`;
+  const sample = `/templates/${type.toLowerCase()}-sample`;
+  const sampleName = `${ASSIGNMENT_TYPE_LABELS[type]}範例`;
 
   const handlePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -36,6 +54,7 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
           break;
         }
         const { text, imageCount } = await assignmentsApi.extractQuestions(file);
+        if (!mounted.current) return;
         onText(text);
         done.push(file.name);
         images += imageCount;
@@ -47,7 +66,10 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
     }
     if (done.length > 0) {
       setNotice(
-        `已讀入「${done.join('」、「')}」，請對照原檔檢查下方題目，尤其是填空的底線和答案。` +
+        `已讀入「${done.join('」、「')}」，` +
+          (hasQuestions
+            ? '請對照原檔檢查下方題目，尤其是填空的底線和答案。'
+            : '請檢查題目說明。學生會看到全部內容，答案或不想公開的部分請刪掉。') +
           (images > 0 ? `檔案裡有 ${images} 張圖片沒有讀入，需要的話請加到「附件」給學生看。` : ''),
       );
     }
@@ -62,7 +84,7 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
             disabled || readingName ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-surface-container'
           }`}
         >
-          上傳考卷檔案
+          {label}
           <input
             id="question-import-input"
             type="file"
@@ -76,15 +98,15 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
         <span className="text-sm text-on-surface-variant">
           下載範例：
           <a
-            href="/templates/exam-sample.docx"
-            download="考卷範例.docx"
+            href={`${sample}.docx`}
+            download={`${sampleName}.docx`}
             className="inline-flex min-h-[44px] items-center px-2 font-semibold text-primary underline"
           >
             Word 檔
           </a>
           <a
-            href="/templates/exam-sample.txt"
-            download="考卷範例.txt"
+            href={`${sample}.txt`}
+            download={`${sampleName}.txt`}
             className="inline-flex min-h-[44px] items-center px-2 font-semibold text-primary underline"
           >
             文字檔
@@ -92,7 +114,7 @@ export function QuestionImport({ type, disabled, onText }: Props): React.ReactEl
         </span>
       </div>
       <p className="text-xs leading-relaxed text-on-surface-variant">
-        可用 Word（.docx）、PDF、TXT 或 JPG、PNG 圖片，每個不超過 20 MB。系統會讀出文字放進題目欄，確認後再儲存。
+        可用 Word（.docx）、PDF、TXT 或 JPG、PNG 圖片，每個不超過 20 MB。{target}，確認後再儲存。
       </p>
 
       {readingName && (

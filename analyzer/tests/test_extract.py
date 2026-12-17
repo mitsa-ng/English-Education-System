@@ -35,9 +35,10 @@ def word(text: str, x: float, y: float) -> dict:
     return {"text": text, "x0": x, "x1": x + len(text) * 6, "y0": y, "y1": y + 10}
 
 
-def test_sample_docx_matches_sample_text():
-    result = extract.extract_text((TEMPLATES / "exam-sample.docx").read_bytes(), "考卷範例.docx")
-    assert result["text"] == (TEMPLATES / "exam-sample.txt").read_text("utf-8").strip()
+@pytest.mark.parametrize("sample", sorted(TEMPLATES.glob("*.docx")), ids=lambda p: p.stem)
+def test_sample_docx_matches_sample_text(sample):
+    result = extract.extract_text(sample.read_bytes(), sample.name)
+    assert result["text"] == sample.with_suffix(".txt").read_text("utf-8").strip()
 
 
 def test_docx_restores_automatic_numbers_options_and_underlined_blanks():

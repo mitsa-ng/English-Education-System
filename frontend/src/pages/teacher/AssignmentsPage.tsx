@@ -47,8 +47,9 @@ import {
   isQuestionType,
   keepQuestionIds,
   MAX_QUESTIONS,
-  parseQuestionText,
+  parseQuestionsFor,
   questionProblem,
+  splitArticle,
 } from '@/utils/questions';
 import type {
   AssignmentStatus,
@@ -68,6 +69,7 @@ type StatusTransitionAction = {
 };
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_DESCRIPTION = 20000;
 
 const DOCUMENT_FILE = /\.(pdf|docx|txt)$/i;
 
@@ -246,8 +248,24 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
     openCreateModal();
   }, [searchParams, setSearchParams, selectedClassId, openCreateModal]);
 
-  const parsedQuestions = parseQuestionText(questionsInput, isMixedType(typeInput));
+  const parsedQuestions = parseQuestionsFor(typeInput, questionsInput);
   const totalPoints = parsedQuestions.reduce((sum, q) => sum + (q.points ?? 1), 0);
+
+  const handleImportText = (text: string) => {
+    const append = (added: string) => (prev: string) => (prev.trim() ? `${prev.trimEnd()}\n\n${added}` : added);
+    if (!isQuestionType(typeInput)) {
+      setDescInput(append(text));
+      return;
+    }
+    const { article, questions } = typeInput === 'READING' ? splitArticle(text) : { article: '', questions: text };
+    if (article) setDescInput(append(article));
+    if (questions) setQuestionsInput(append(questions));
+  };
+  const questionImport = (
+    <QuestionImport key={typeInput} type={typeInput} disabled={isSavingForm} onText={handleImportText} />
+  );
+  // 作文、一般作業沒有題目欄，閱讀題要先放文章，都從說明欄上方匯入
+  const importsDescription = !isQuestionType(typeInput) || typeInput === 'READING';
 
   const openEditModal = async (assignment: AssignmentSummary) => {
     resetMixedFields(assignment);
@@ -295,6 +313,11 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
     }
     if (questions && questions.length > MAX_QUESTIONS) {
       toast.warning(`最多 ${MAX_QUESTIONS} 題，目前有 ${questions.length} 題`);
+      return;
+    }
+
+    if (descInput.length > MAX_DESCRIPTION) {
+      toast.warning(`說明或文章最多 ${MAX_DESCRIPTION} 字，目前有 ${descInput.length} 字`);
       return;
     }
 
@@ -1173,10 +1196,11 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
                     ? '考試說明 (學生開始作答後才看得到)'
                     : '題目說明與評分標準 (滿分 100 分)'}
               </label>
+              {importsDescription && questionImport}
               <textarea
                 id="assignment-desc-input"
                 rows={5}
-                maxLength={20000}
+                maxLength={MAX_DESCRIPTION}
                 value={descInput}
                 onChange={(e) => setDescInput(e.target.value)}
                 placeholder="輸入寫作提示、字數要求或評分重點..."
@@ -1192,16 +1216,10 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
                 >
                   題目 <span className="text-error">*</span>
                   <span className="ml-2 text-xs font-normal">
-                    已讀到 {parsedQuestions.length} 題{isMixedType(typeInput) && `，配分共 ${totalPoints} 分`}
+                    已讀到 {parsedQuestions.length} 題，配分共 {totalPoints} 分
                   </span>
                 </label>
-                <QuestionImport
-                  type={typeInput}
-                  disabled={isSavingForm}
-                  onText={(text) =>
-                    setQuestionsInput((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n${text}` : text))
-                  }
-                />
+                {!importsDescription && questionImport}
                 <textarea
                   id="assignment-questions-input"
                   rows={10}
@@ -1219,6 +1237,7 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
                 />
                 <p id="assignment-questions-help" className="mt-1 text-xs text-on-surface-variant">
                   可以直接從 Word 貼上。選項寫成「A) …」，答案寫「答案: B」或「參考答案: …」，配分寫「配分: 5」（沒寫就是 1 分）。答案只有老師看得到。
+                  {typeInput === 'MULTIPLE_CHOICE' && ' 克漏字和題組的文章放在題目前面，空一行就好。'}
                   {isMixedType(typeInput) &&
                     ' 題目請加題號。沒有題號的段落會當成題組文章或大題說明，放在下一題前面。有選項的是選擇題，沒有選項的是問答題。'}
                   {typeInput === 'EXAM' && ' 整份都是選擇題時，交卷後會自動換算成滿分 100 分的成績。'}

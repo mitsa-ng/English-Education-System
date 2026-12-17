@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
-  Cpu,
   ExternalLink,
   Eye,
   EyeOff,
@@ -10,7 +9,6 @@ import {
   PlugZap,
   RefreshCw,
   Save,
-  ShieldCheck,
   Sparkles,
   Unplug,
   XCircle,
@@ -63,6 +61,8 @@ interface ProviderOption {
   defaultModel: string;
   defaultDisplayName?: string;
   requiresApiKey: boolean;
+  /** 申請金鑰的頁面 */
+  keyUrl?: string;
 }
 
 const DEFAULT_PROVIDERS: ProviderOption[] = [
@@ -70,53 +70,58 @@ const DEFAULT_PROVIDERS: ProviderOption[] = [
     value: 'openrouter',
     provider: 'openrouter',
     label: 'OpenRouter',
-    subtitle: '單一帳號存取多款模型 (支援 OAuth)',
+    subtitle: '一個帳號可以用很多家的模型，有免費也有付費的。',
     defaultBaseUrl: 'https://openrouter.ai/api/v1',
-    defaultModel: 'openai/gpt-4o-mini',
+    defaultModel: 'openrouter/free',
     requiresApiKey: true,
+    keyUrl: 'https://openrouter.ai/settings/keys',
   },
   {
     value: 'nvidia_nim',
     provider: 'custom',
-    label: 'NVIDIA NIM (integrate.api.nvidia.com)',
-    subtitle: '免費供開發測試使用，有流量上限；正式使用需 NVIDIA 授權',
+    label: 'NVIDIA NIM',
+    subtitle: '免費供開發測試使用，有流量上限；正式使用需 NVIDIA 授權。',
     defaultBaseUrl: 'https://integrate.api.nvidia.com/v1',
     defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
     defaultDisplayName: 'NVIDIA NIM',
     requiresApiKey: true,
+    keyUrl: 'https://build.nvidia.com/settings/api-keys',
   },
   {
     value: 'openai',
     provider: 'openai',
-    label: 'OpenAI (ChatGPT API)',
-    subtitle: 'ChatGPT API / GPT-4o 系列',
+    label: 'OpenAI API',
+    subtitle: '依用量付費，和 ChatGPT 的訂閱分開計算。',
     defaultBaseUrl: 'https://api.openai.com/v1',
     defaultModel: 'gpt-4o-mini',
     requiresApiKey: true,
+    keyUrl: 'https://platform.openai.com/api-keys',
   },
   {
     value: 'anthropic',
     provider: 'anthropic',
-    label: 'Anthropic (Claude API)',
-    subtitle: 'Claude API / Sonnet 與 Haiku',
+    label: 'Claude API（Anthropic）',
+    subtitle: '依用量付費，和 Claude 的訂閱分開計算。',
     defaultBaseUrl: 'https://api.anthropic.com',
     defaultModel: 'claude-3-5-sonnet-latest',
     requiresApiKey: true,
+    keyUrl: 'https://platform.claude.com/settings/keys',
   },
   {
     value: 'gemini',
     provider: 'gemini',
-    label: 'Google Gemini API',
-    subtitle: 'Gemini API / AI Studio',
-    defaultBaseUrl: 'https://generativelanguage.googleapis.com',
-    defaultModel: 'gemini-2.0-flash',
+    label: 'Google Gemini',
+    subtitle: '免費額度有用量限制，用完要等重新計算。',
+    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    defaultModel: 'gemini-3.5-flash-lite',
     requiresApiKey: true,
+    keyUrl: 'https://aistudio.google.com/apikey',
   },
   {
     value: 'custom',
     provider: 'custom',
-    label: '自訂 OpenAI 相容端點 (DeepSeek / Groq / LM Studio / vLLM)',
-    subtitle: 'DeepSeek / Groq / LM Studio / vLLM',
+    label: '自訂服務（DeepSeek、Groq、LM Studio、vLLM）',
+    subtitle: '任何和 OpenAI API 相容的服務都可以，請填服務網址。',
     defaultBaseUrl: 'https://api.deepseek.com/v1',
     defaultModel: 'deepseek-chat',
     requiresApiKey: true,
@@ -124,8 +129,8 @@ const DEFAULT_PROVIDERS: ProviderOption[] = [
   {
     value: 'web_subscription',
     provider: 'web_subscription',
-    label: 'ChatGPT / Claude 網頁訂閱（0 元 API 費）',
-    subtitle: '直接使用已付費網頁版訂閱，免申請 API 金鑰',
+    label: 'ChatGPT / Claude 網頁',
+    subtitle: '批改時複製指令到網頁，再把回覆貼回來。',
     defaultBaseUrl: '',
     defaultModel: 'chatgpt_web',
     requiresApiKey: false,
@@ -133,8 +138,8 @@ const DEFAULT_PROVIDERS: ProviderOption[] = [
   {
     value: 'chatgpt_oauth',
     provider: 'chatgpt_oauth',
-    label: 'Sign in with ChatGPT（Plus / Pro 額度）',
-    subtitle: '官方 OAuth 授權，扣訂閱額度、0 元 API 費',
+    label: 'ChatGPT Plus / Pro',
+    subtitle: '使用您訂閱的額度，不另外收 API 費。',
     defaultBaseUrl: 'https://api.openai.com/v1',
     defaultModel: 'gpt-4o-mini',
     requiresApiKey: false,
@@ -143,7 +148,7 @@ const DEFAULT_PROVIDERS: ProviderOption[] = [
     value: 'ollama',
     provider: 'ollama',
     label: '本地 Ollama（系統預設）',
-    subtitle: '免金鑰使用自架模型',
+    subtitle: '使用安裝在這個站的模型，不用金鑰。',
     defaultBaseUrl: 'http://ollama:11434',
     defaultModel: 'qwen2.5:7b',
     requiresApiKey: false,
@@ -218,7 +223,7 @@ function ChatGptPasteForm({ authorizeUrl, onSubmit, onCancel }: ChatGptPasteForm
     <form
       onSubmit={handleSubmit}
       aria-labelledby="chatgpt-paste-title"
-      className="space-y-4 border-t border-outline-variant pt-4 md:col-span-2"
+      className="mt-4 space-y-4"
     >
       <h3 id="chatgpt-paste-title" className="text-sm font-bold text-on-surface">
         完成 ChatGPT 登入
@@ -278,6 +283,34 @@ function ChatGptPasteForm({ authorizeUrl, onSubmit, onCancel }: ChatGptPasteForm
   );
 }
 
+interface MethodRowProps {
+  title: string;
+  description: string;
+  recommended?: boolean;
+  isActive?: boolean;
+  action: React.ReactNode;
+  children?: React.ReactNode;
+}
+
+function MethodRow({ title, description, recommended, isActive, action, children }: MethodRowProps) {
+  return (
+    <li className="py-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h5 className="text-sm font-bold text-on-surface">{title}</h5>
+            {isActive && <Badge variant="success" size="sm">使用中</Badge>}
+            {recommended && !isActive && <Badge variant="info" size="sm">建議</Badge>}
+          </div>
+          <p className="mt-1 text-sm leading-relaxed text-on-surface-variant">{description}</p>
+        </div>
+        <div className="shrink-0">{action}</div>
+      </div>
+      {children}
+    </li>
+  );
+}
+
 export function AiSettingsPage() {
   const toast = useToast();
   const toastRef = useRef(toast);
@@ -305,6 +338,10 @@ export function AiSettingsPage() {
   const [showApiKey, setShowApiKey] = useState<boolean>(false);
   const [clearApiKey, setClearApiKey] = useState<boolean>(false);
   const [isEnabled, setIsEnabled] = useState<boolean>(true);
+
+  // 'preset'：從清單選了某個服務；'other'：自行選服務；null：沒打開（已連結時仍會顯示設定）
+  const [formMode, setFormMode] = useState<'preset' | 'other' | null>(null);
+  const formHeadingRef = useRef<HTMLDivElement>(null);
 
   // Action states
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -397,7 +434,7 @@ export function AiSettingsPage() {
     if (oauthErrorParam) {
       sessionStorage.removeItem(CHATGPT_OAUTH_STORAGE_KEY);
       sessionStorage.removeItem(PKCE_STORAGE_KEY);
-      toastRef.current.error(`OAuth 授權已取消或失敗 (${oauthErrorParam})`);
+      toastRef.current.error(`沒有完成連結，請再試一次（${oauthErrorParam}）`);
       return;
     }
 
@@ -414,7 +451,7 @@ export function AiSettingsPage() {
       }
 
       if (!saved || saved.oauthProvider !== 'chatgpt' || saved.state !== oauthStateParam) {
-        toastRef.current.error('ChatGPT 授權狀態驗證失敗 (state 不符)，請重新點擊登入。');
+        toastRef.current.error('這不是這一次登入的網址，請重新按「使用 ChatGPT 帳號登入」。');
         return;
       }
 
@@ -431,12 +468,12 @@ export function AiSettingsPage() {
           if (mountedRef.current) {
             hydrateForm(updated);
             setTestResult(null);
-            toastRef.current.success('已透過 Sign in with ChatGPT 成功授權！');
+            toastRef.current.success('已連結 ChatGPT，可以開始使用 AI 功能了');
           }
         } catch (err) {
           if (mountedRef.current) {
             toastRef.current.error(
-              getErrorMessage(err, 'ChatGPT OAuth 授權交換失敗，請重試'),
+              getErrorMessage(err, '沒有連上 ChatGPT，請再登入一次'),
             );
           }
         } finally {
@@ -449,7 +486,7 @@ export function AiSettingsPage() {
 
     const verifier = sessionStorage.getItem(PKCE_STORAGE_KEY);
     if (!verifier) {
-      toastRef.current.error('OAuth 授權驗證已過期，請重新點擊連結按鈕。');
+      toastRef.current.error('這次連結已經過期，請再按一次連結按鈕。');
       return;
     }
 
@@ -464,7 +501,7 @@ export function AiSettingsPage() {
         if (mountedRef.current) {
           hydrateForm(updated);
           setTestResult(null);
-          toastRef.current.success('已透過 OpenRouter OAuth 成功連結您的 AI 訂閱服務！');
+          toastRef.current.success('已連結 OpenRouter，可以開始使用 AI 功能了');
         }
       } catch (err) {
         sessionStorage.removeItem(PKCE_STORAGE_KEY);
@@ -514,9 +551,16 @@ export function AiSettingsPage() {
     }
   };
 
+  const openSettings = (key: ProviderSelectValue, mode: 'preset' | 'other') => {
+    handleSelectProvider(key);
+    setFormMode(mode);
+    // 設定表單在清單下方，等它畫出來再把焦點帶過去
+    requestAnimationFrame(() => formHeadingRef.current?.focus());
+  };
+
   const handleConnectChatGptOAuth = async () => {
     if (!window.crypto?.subtle) {
-      toast.error('目前瀏覽器不支援 Web Crypto PKCE，請改用其他方式設定。');
+      toast.error('這個網址沒有使用 https，不能用帳號登入，請改用貼上金鑰的方式。');
       return;
     }
     setIsChatGptOAuthBusy(true);
@@ -553,13 +597,13 @@ export function AiSettingsPage() {
       }
     } catch (err) {
       setIsChatGptOAuthBusy(false);
-      toast.error(getErrorMessage(err, '無法啟動 Sign in with ChatGPT 授權流程'));
+      toast.error(getErrorMessage(err, '打不開 ChatGPT 登入，請稍後再試'));
     }
   };
 
   const handleConnectOpenRouterOAuth = async () => {
     if (!window.crypto?.subtle) {
-      toast.error('目前瀏覽器不支援 Web Crypto PKCE，請改用下方直接貼上 API Key。');
+      toast.error('這個網址沒有使用 https，不能直接連結。請按「設定其他服務」，選 OpenRouter 再貼上金鑰。');
       return;
     }
     setIsOAuthBusy(true);
@@ -577,7 +621,7 @@ export function AiSettingsPage() {
       window.location.assign(authUrl);
     } catch (err) {
       setIsOAuthBusy(false);
-      toast.error(getErrorMessage(err, '無法啟動 OpenRouter OAuth 授權流程'));
+      toast.error(getErrorMessage(err, '打不開 OpenRouter，請稍後再試'));
     }
   };
 
@@ -607,8 +651,8 @@ export function AiSettingsPage() {
       if (res.models.length === 0) {
         toast.info(
           freeOnly
-            ? '此供應商目前沒有免費 API 模型，可改用「取得模型清單」或切換 OpenRouter 免費模型。'
-            : '查無可用模型，請確認 API 金鑰與端點網址。',
+            ? '這個服務沒有免費模型，可以按「列出全部模型」，或改用 OpenRouter。'
+            : '找不到可以用的模型，請確認金鑰和服務網址。',
         );
       } else {
         toast.success(
@@ -686,7 +730,8 @@ export function AiSettingsPage() {
       !apiKeyInput.trim() &&
       !hasExistingForSameProvider
     ) {
-      toast.warning(`選擇 ${meta.label} 時請輸入 API Key`);
+      toast.warning('請先貼上 API 金鑰再儲存');
+      document.getElementById('ai-api-key')?.focus();
       return;
     }
 
@@ -715,7 +760,7 @@ export function AiSettingsPage() {
         isEnabled,
       });
       hydrateForm(updated);
-      toast.success('AI 服務設定已安全加密儲存');
+      toast.success('已儲存，可以按「測試連線」確認能不能用');
     } catch (err) {
       toast.error(getErrorMessage(err, '儲存 AI 服務設定失敗'));
     } finally {
@@ -729,7 +774,8 @@ export function AiSettingsPage() {
       await aiSettingsApi.disconnect();
       setIsDisconnectModalOpen(false);
       setTestResult(null);
-      toast.success('已中斷自訂 AI 服務，系統將恢復使用預設本機 Ollama');
+      setFormMode(null);
+      toast.success('已中斷連結，改回系統預設的 Ollama');
       await loadSettings();
     } catch (err) {
       toast.error(getErrorMessage(err, '中斷連結失敗'));
@@ -747,6 +793,55 @@ export function AiSettingsPage() {
   const isCustomConnected = Boolean(
     config && (config.provider !== 'ollama' || config.hasApiKey),
   );
+  const activeMethod = config?.isEnabled && isCustomConnected ? activeConfigKey : null;
+  const isFormOpen = formMode !== null || isCustomConnected;
+  const hasSavedKey = Boolean(config?.hasApiKey && config.provider === provider);
+  // 這兩種一定要看得到網址；其他服務的網址已經填好，收在「更多設定」
+  const isSelfHostedOption = selectedPresetKey === 'custom' || selectedPresetKey === 'ollama';
+
+  const baseUrlField = (
+    <div>
+      <label
+        htmlFor="ai-base-url"
+        className="block text-sm font-medium text-on-surface-variant mb-1.5"
+      >
+        服務網址
+      </label>
+      <input
+        id="ai-base-url"
+        type="url"
+        value={baseUrl}
+        onChange={(e) => setBaseUrl(e.target.value)}
+        placeholder={activeMeta.defaultBaseUrl}
+        className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 font-mono text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+      />
+    </div>
+  );
+
+  const testResultBanner = testResult && (
+    <div
+      role="status"
+      className={`flex items-start gap-3 rounded-xl border p-4 text-sm ${
+        testResult.ok
+          ? 'border-success/30 bg-success-container text-on-success-container'
+          : 'border-error/30 bg-error-container text-on-error-container'
+      }`}
+    >
+      {testResult.ok ? (
+        <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+      ) : (
+        <XCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+      )}
+      <div className="space-y-0.5">
+        <div className="font-semibold">
+          {testResult.ok
+            ? `連線測試成功 (${testResult.latencyMs} ms)`
+            : '連線測試失敗'}
+        </div>
+        <p className="text-xs opacity-90">{testResult.message}</p>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -757,7 +852,7 @@ export function AiSettingsPage() {
             AI 服務設定
           </h1>
           <p className="mt-1 text-sm text-on-surface-variant">
-            連結您已擁有的 AI 訂閱或 API 服務（OpenAI、Claude、Gemini、OpenRouter 或自訂端點），用於分析作文與各種題型。
+            連結一個 AI 服務，就能用 AI 批改作文和檢查文法。不連結也能出題、考試和自動計分。
           </p>
         </div>
 
@@ -823,11 +918,16 @@ export function AiSettingsPage() {
                     模型：<span className="font-mono">{config?.model || getProviderMeta(config?.provider ?? 'ollama').defaultModel}</span>
                     {config?.hasApiKey && config.apiKeyMasked
                       ? ` | 金鑰：${config.apiKeyMasked}`
-                      : ' | 未設定自訂金鑰'}
+                      : ''}
                     {config?.lastTestedAt
                       ? ` | 上次測試：${formatDateTime(config.lastTestedAt)}`
                       : ''}
                   </p>
+                  {!isCustomConnected && (
+                    <p className="text-sm text-on-surface-variant">
+                      您還沒有連結 AI 服務。如果這個站沒有安裝 Ollama，AI 功能就不能用，請從下面選一種方式連結。
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -857,213 +957,266 @@ export function AiSettingsPage() {
             </CardContent>
           </Card>
 
-          {/* Quick One-Click OAuth Bar (compact 2-column grid, no redundant cards) */}
+          {/* 連結方式 */}
           <Card>
-            <CardContent className="p-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-success/30 bg-success-container/25 px-4 py-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
-                    <ShieldCheck className="w-4 h-4 shrink-0 text-success" aria-hidden="true" />
-                    <span className="truncate">ChatGPT 帳號登入</span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-on-surface-variant">
-                    扣 Plus / Pro 訂閱額度，0 元 API 費
-                  </p>
-                </div>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="shrink-0 whitespace-nowrap"
-                  isLoading={isChatGptOAuthBusy}
-                  loadingText="前往授權..."
-                  onClick={() => void handleConnectChatGptOAuth()}
-                  rightIcon={<ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />}
-                >
-                  使用 ChatGPT 帳號登入
-                </Button>
-              </div>
+            <CardHeader bordered>
+              <CardTitle>選一種連結方式</CardTitle>
+              <CardDescription>不確定要選哪個，就用第一個。</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <section aria-labelledby="ai-methods-free">
+                <h4 id="ai-methods-free" className="text-base font-bold text-on-surface">
+                  免費
+                </h4>
+                <p className="mt-1 text-sm leading-relaxed text-on-surface-variant">
+                  免費方案可能會把送出的內容用來改進他們的服務，請不要送出學生的個人資料。
+                </p>
+                <ul className="divide-y divide-outline-variant">
+                  <MethodRow
+                    title="OpenRouter"
+                    recommended
+                    isActive={activeMethod === 'openrouter'}
+                    description="登入後按同意就連好了，不用自己申請金鑰。預設使用免費模型，每天有次數上限。"
+                    action={
+                      <Button
+                        isLoading={isOAuthBusy}
+                        loadingText="連結中..."
+                        onClick={() => void handleConnectOpenRouterOAuth()}
+                        rightIcon={<ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />}
+                      >
+                        連結 OpenRouter
+                      </Button>
+                    }
+                  />
+                  <MethodRow
+                    title="Google Gemini"
+                    isActive={activeMethod === 'gemini'}
+                    description="用 Google 帳號申請一組免費金鑰，貼上就能用。有用量限制。"
+                    action={
+                      <Button variant="outline" onClick={() => openSettings('gemini', 'preset')}>
+                        設定 Gemini
+                      </Button>
+                    }
+                  />
+                  <MethodRow
+                    title="NVIDIA NIM"
+                    isActive={activeMethod === 'nvidia_nim'}
+                    description="到 NVIDIA 申請一組免費金鑰，貼上就能用。只限開發測試，有用量限制。"
+                    action={
+                      <Button variant="outline" onClick={() => openSettings('nvidia_nim', 'preset')}>
+                        設定 NVIDIA NIM
+                      </Button>
+                    }
+                  />
+                  <MethodRow
+                    title="ChatGPT / Claude 網頁"
+                    isActive={activeMethod === 'web_subscription'}
+                    description="不用連結，免費帳號也可以。批改時複製指令到您平常用的網頁，再把回覆貼回來。只能用在批改。"
+                    action={
+                      <Link
+                        to="/teacher/grading"
+                        className="inline-flex min-h-[44px] items-center text-sm font-medium text-primary underline underline-offset-2"
+                      >
+                        前往批改工作區
+                      </Link>
+                    }
+                  />
+                </ul>
+              </section>
 
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary-container/20 px-4 py-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
-                    <ShieldCheck className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="truncate">OpenRouter 一鍵連結</span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-on-surface-variant">
-                    OAuth 免貼金鑰，支援多款雲端模型
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0 whitespace-nowrap"
-                  isLoading={isOAuthBusy}
-                  loadingText="授權中..."
-                  onClick={() => void handleConnectOpenRouterOAuth()}
-                  rightIcon={<ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />}
-                >
-                  一鍵連結 OpenRouter
-                </Button>
-              </div>
-
-              {chatGptAuthorizeUrl && (
-                <ChatGptPasteForm
-                  key={chatGptAuthorizeUrl}
-                  authorizeUrl={chatGptAuthorizeUrl}
-                  onSubmit={(params) => {
-                    setChatGptAuthorizeUrl(null);
-                    // 交給上面處理 OAuth 回呼的 effect：驗 state、換憑證、清掉網址參數
-                    setSearchParams(params, { replace: true });
-                  }}
-                  onCancel={() => {
-                    setChatGptAuthorizeUrl(null);
-                    sessionStorage.removeItem(CHATGPT_OAUTH_STORAGE_KEY);
-                  }}
-                />
-              )}
+              <section aria-labelledby="ai-methods-paid">
+                <h4 id="ai-methods-paid" className="text-base font-bold text-on-surface">
+                  已經有付費帳號
+                </h4>
+                <ul className="divide-y divide-outline-variant">
+                  <MethodRow
+                    title="ChatGPT Plus / Pro"
+                    isActive={activeMethod === 'chatgpt_oauth'}
+                    description="使用您訂閱的額度，不另外收 API 費。免費帳號不能用這個方式。"
+                    action={
+                      <Button
+                        variant="outline"
+                        isLoading={isChatGptOAuthBusy}
+                        loadingText="連結中..."
+                        onClick={() => void handleConnectChatGptOAuth()}
+                        rightIcon={<ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />}
+                      >
+                        使用 ChatGPT 帳號登入
+                      </Button>
+                    }
+                  >
+                    {chatGptAuthorizeUrl && (
+                      <ChatGptPasteForm
+                        key={chatGptAuthorizeUrl}
+                        authorizeUrl={chatGptAuthorizeUrl}
+                        onSubmit={(params) => {
+                          setChatGptAuthorizeUrl(null);
+                          // 交給上面處理 OAuth 回呼的 effect：驗 state、換憑證、清掉網址參數
+                          setSearchParams(params, { replace: true });
+                        }}
+                        onCancel={() => {
+                          setChatGptAuthorizeUrl(null);
+                          sessionStorage.removeItem(CHATGPT_OAUTH_STORAGE_KEY);
+                        }}
+                      />
+                    )}
+                  </MethodRow>
+                  <MethodRow
+                    title="其他服務"
+                    isActive={activeMethod === 'openai' || activeMethod === 'anthropic' || activeMethod === 'custom'}
+                    description="您有 OpenAI 或 Claude 的 API 金鑰，或想接自己架設的模型。"
+                    action={
+                      <Button variant="outline" onClick={() => openSettings('openai', 'other')}>
+                        設定其他服務
+                      </Button>
+                    }
+                  />
+                </ul>
+              </section>
             </CardContent>
           </Card>
 
-          {/* Provider Preset Dropdown + Direct Configuration Form */}
+          {!isFormOpen && testResultBanner}
+
+          {isFormOpen && (
           <Card>
             <CardHeader bordered>
-              <div className="flex items-center gap-2">
-                <Cpu className="w-5 h-5 text-primary" aria-hidden="true" />
-                <CardTitle>進階設定與其他 AI 服務</CardTitle>
+              <div ref={formHeadingRef} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
+                <CardTitle>設定 {activeMeta.label}</CardTitle>
+                <CardDescription>{activeMeta.subtitle}</CardDescription>
               </div>
-              <CardDescription>
-                透過下拉選單快速填入 API 端點與模型預設（包含 NVIDIA NIM、OpenRouter、OpenAI、Anthropic、Gemini 或本地 Ollama）。
-              </CardDescription>
             </CardHeader>
 
             <CardContent className="space-y-5">
-              {/* Provider Preset Dropdown */}
-              <div>
-                <label
-                  htmlFor="ai-provider-select"
-                  className="block text-sm font-medium text-on-surface-variant mb-1.5"
-                >
-                  快速選擇 AI 服務／端點預設
-                </label>
-                <select
-                  id="ai-provider-select"
-                  value={
-                    DROPDOWN_PROVIDERS.some((item) => item.value === selectedPresetKey)
-                      ? selectedPresetKey
-                      : 'openrouter'
-                  }
-                  onChange={(e) =>
-                    handleSelectProvider(e.target.value as ProviderSelectValue)
-                  }
-                  className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-sm font-medium text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                >
-                  {DROPDOWN_PROVIDERS.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1.5 text-xs text-on-surface-variant">
-                  {activeMeta.subtitle}
-                </p>
-              </div>
+              {formMode === 'other' && (
+                <div>
+                  <label
+                    htmlFor="ai-provider-select"
+                    className="block text-sm font-medium text-on-surface-variant mb-1.5"
+                  >
+                    選擇服務
+                  </label>
+                  <select
+                    id="ai-provider-select"
+                    value={selectedPresetKey}
+                    onChange={(e) =>
+                      handleSelectProvider(e.target.value as ProviderSelectValue)
+                    }
+                    className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-sm font-medium text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    {DROPDOWN_PROVIDERS.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
-              {/* Direct Settings Form */}
-              <form onSubmit={handleSave} className="space-y-4">
-                {provider === 'chatgpt_oauth' ? (
-                  <div className="space-y-4">
-                    <div className="rounded-xl border border-success/30 bg-success-container/30 p-4 text-sm text-on-surface">
-                      <div className="font-semibold text-on-success-container">
-                        {config?.provider === 'chatgpt_oauth' && config?.hasApiKey
-                          ? '已授權 ChatGPT 帳號 (OAuth 2.0 + 自動續期)'
-                          : '尚未完成 ChatGPT 帳號授權'}
-                      </div>
-                      <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">
-                        {config?.provider === 'chatgpt_oauth' && config?.hasApiKey
-                          ? '系統會自動透過 refresh token 維持授權有效，您可隨時切換下方模型、測試連線或中斷連結。'
-                          : '請點擊上方「使用 ChatGPT 帳號登入」按鈕完成 OpenAI 官方授權。'}
-                      </p>
-                    </div>
-
-                    <div>
+              <form onSubmit={handleSave} className="space-y-5">
+                {activeMeta.requiresApiKey && (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3">
                       <label
-                        htmlFor="ai-model-name"
-                        className="block text-sm font-medium text-on-surface-variant mb-1.5"
+                        htmlFor="ai-api-key"
+                        className="block text-sm font-medium text-on-surface-variant"
                       >
-                        ChatGPT 模型名稱 (Model)
+                        API 金鑰{hasSavedKey ? '（已儲存，不換就留空）' : ''}
                       </label>
-                      <input
-                        id="ai-model-name"
-                        type="text"
-                        value={model}
-                        onChange={(e) => setModel(e.target.value)}
-                        placeholder="gpt-4o-mini"
-                        className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 font-mono text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      {activeMeta.keyUrl && (
+                        <a
+                          href={activeMeta.keyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-primary underline underline-offset-2"
+                        >
+                          申請金鑰
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span className="sr-only">（開新分頁）</span>
+                        </a>
+                      )}
+                    </div>
+                    <div className="relative flex items-center">
+                      <KeyRound
+                        className="pointer-events-none absolute left-3.5 h-4 w-4 text-on-surface-variant/70"
+                        aria-hidden="true"
                       />
+                      <input
+                        id="ai-api-key"
+                        type={showApiKey ? 'text' : 'password'}
+                        autoComplete="off"
+                        value={apiKeyInput}
+                        onChange={(e) => {
+                          setApiKeyInput(e.target.value);
+                          if (e.target.value) setClearApiKey(false);
+                        }}
+                        placeholder={hasSavedKey ? config?.apiKeyMasked ?? '' : '申請後複製，貼在這裡'}
+                        className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low pl-10 pr-12 py-2 font-mono text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowApiKey((prev) => !prev)}
+                        aria-label={showApiKey ? '隱藏金鑰' : '顯示金鑰'}
+                        className="absolute right-1 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface"
+                      >
+                        {showApiKey ? (
+                          <EyeOff className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </button>
                     </div>
                   </div>
-                ) : provider === 'web_subscription' ? (
-                  <div className="space-y-4">
-                    <div className="rounded-xl border border-primary/30 bg-primary-container/30 p-4 text-sm text-on-surface">
-                      <div className="font-semibold text-on-primary-container">
-                        0 元 API 費：直接使用您的網頁訂閱帳號
-                      </div>
-                      <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">
-                        不需要購買 API 額度或輸入金鑰。啟用後，在「批改工作區」點擊「用 ChatGPT / Claude 網頁訂閱批改」，一鍵複製批改指令到您的 ChatGPT / Claude / Gemini 網頁，再貼回 AI 回覆即可自動標記行內錯誤。
-                      </p>
-                    </div>
+                )}
 
-                    <div>
-                      <label
-                        htmlFor="ai-web-platform"
-                        className="block text-sm font-medium text-on-surface-variant mb-1.5"
-                      >
-                        慣用網頁訂閱平台
-                      </label>
-                      <select
-                        id="ai-web-platform"
-                        value={
-                          model === 'claude_web' || model === 'gemini_web'
-                            ? model
-                            : 'chatgpt_web'
-                        }
-                        onChange={(e) => setModel(e.target.value)}
-                        className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      >
-                        <option value="chatgpt_web">ChatGPT (chatgpt.com)</option>
-                        <option value="claude_web">Claude (claude.ai)</option>
-                        <option value="gemini_web">Gemini (gemini.google.com)</option>
-                      </select>
-                    </div>
+                {isSelfHostedOption && baseUrlField}
+
+                {provider === 'web_subscription' ? (
+                  <div>
+                    <label
+                      htmlFor="ai-web-platform"
+                      className="block text-sm font-medium text-on-surface-variant mb-1.5"
+                    >
+                      平常使用的網頁
+                    </label>
+                    <select
+                      id="ai-web-platform"
+                      value={
+                        model === 'claude_web' || model === 'gemini_web'
+                          ? model
+                          : 'chatgpt_web'
+                      }
+                      onChange={(e) => setModel(e.target.value)}
+                      className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    >
+                      <option value="chatgpt_web">ChatGPT (chatgpt.com)</option>
+                      <option value="claude_web">Claude (claude.ai)</option>
+                      <option value="gemini_web">Gemini (gemini.google.com)</option>
+                    </select>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="ai-base-url"
-                        className="block text-sm font-medium text-on-surface-variant mb-1.5"
-                      >
-                        API 端點網址 (Base URL)
-                      </label>
-                      <input
-                        id="ai-base-url"
-                        type="url"
-                        value={baseUrl}
-                        onChange={(e) => setBaseUrl(e.target.value)}
-                        placeholder={activeMeta.defaultBaseUrl}
-                        className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 font-mono text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      />
-                    </div>
-
                     <div>
                       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                         <label
                           htmlFor="ai-model-name"
                           className="block text-sm font-medium text-on-surface-variant"
                         >
-                          模型名稱 (Model)
+                          模型
                         </label>
                         <div className="flex flex-wrap items-center gap-1.5">
+                          {provider !== 'chatgpt_oauth' && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              isLoading={isFetchingModels === 'free'}
+                              loadingText="載入中..."
+                              disabled={isFetchingModels !== null}
+                              onClick={() => void handleFetchModels(true)}
+                            >
+                              列出免費模型
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="outline"
@@ -1073,18 +1226,7 @@ export function AiSettingsPage() {
                             disabled={isFetchingModels !== null}
                             onClick={() => void handleFetchModels(false)}
                           >
-                            取得模型清單
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            isLoading={isFetchingModels === 'free'}
-                            loadingText="載入中..."
-                            disabled={isFetchingModels !== null}
-                            onClick={() => void handleFetchModels(true)}
-                          >
-                            僅取得免費模型
+                            列出全部模型
                           </Button>
                         </div>
                       </div>
@@ -1094,8 +1236,12 @@ export function AiSettingsPage() {
                         value={model}
                         onChange={(e) => setModel(e.target.value)}
                         placeholder={activeMeta.defaultModel}
+                        aria-describedby="ai-model-hint"
                         className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 font-mono text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                       />
+                      <p id="ai-model-hint" className="mt-1.5 text-xs text-on-surface-variant">
+                        已經填好了，不用改也可以。想換模型時，按上面的按鈕從清單選。
+                      </p>
                       {fetchedModels.length > 0 && (() => {
                         const q = modelFilterQuery.trim().toLowerCase();
                         const visibleModels = q
@@ -1121,7 +1267,7 @@ export function AiSettingsPage() {
                               />
                             </div>
                             <select
-                              aria-label="選擇拉取的模型"
+                              aria-label="從清單選模型"
                               value={visibleModels.some((m) => m.id === model) ? model : ''}
                               onChange={(e) => {
                                 if (e.target.value) setModel(e.target.value);
@@ -1141,54 +1287,42 @@ export function AiSettingsPage() {
                         );
                       })()}
                     </div>
-                  </div>
                 )}
 
-                {activeMeta.requiresApiKey && (
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="ai-api-key"
-                      className="block text-sm font-medium text-on-surface-variant"
-                    >
-                      API Key {config?.hasApiKey && config.provider === provider ? '(選填，留空保留現有金鑰)' : ''}
-                    </label>
-                    <div className="relative flex items-center">
-                      <KeyRound
-                        className="pointer-events-none absolute left-3.5 h-4 w-4 text-on-surface-variant/70"
-                        aria-hidden="true"
-                      />
-                      <input
-                        id="ai-api-key"
-                        type={showApiKey ? 'text' : 'password'}
-                        autoComplete="off"
-                        value={apiKeyInput}
-                        onChange={(e) => {
-                          setApiKeyInput(e.target.value);
-                          if (e.target.value) setClearApiKey(false);
-                        }}
-                        placeholder={
-                          config?.hasApiKey && config.provider === provider && config.apiKeyMasked
-                            ? `已儲存 ${config.apiKeyMasked}，輸入新金鑰以覆蓋`
-                            : '貼上您的 API Key (例如 sk-...)'
-                        }
-                        className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low pl-10 pr-12 py-2 font-mono text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowApiKey((prev) => !prev)}
-                        aria-label={showApiKey ? '隱藏 API Key' : '顯示 API Key'}
-                        className="absolute right-1 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface"
+                <details open={config?.isEnabled === false} className="text-sm text-on-surface">
+                  <summary className="w-fit cursor-pointer py-3 font-medium text-primary">
+                    更多設定
+                  </summary>
+                  <div className="space-y-4 pt-2">
+                    {!isSelfHostedOption && activeMeta.requiresApiKey && baseUrlField}
+                    <div>
+                      <label
+                        htmlFor="ai-display-name"
+                        className="block text-sm font-medium text-on-surface-variant mb-1.5"
                       >
-                        {showApiKey ? (
-                          <EyeOff className="w-4 h-4" aria-hidden="true" />
-                        ) : (
-                          <Eye className="w-4 h-4" aria-hidden="true" />
-                        )}
-                      </button>
+                        備註名稱（選填）
+                      </label>
+                      <input
+                        id="ai-display-name"
+                        type="text"
+                        maxLength={80}
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="例如：學校的帳號"
+                        className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-sm text-on-surface"
+                      />
                     </div>
-
-                    {config?.hasApiKey && config.provider === provider && (
-                      <label className="inline-flex min-h-[44px] items-center gap-2 cursor-pointer select-none text-xs text-on-surface-variant">
+                    <label className="flex min-h-[44px] items-center gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={isEnabled}
+                        onChange={(e) => setIsEnabled(e.target.checked)}
+                        className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
+                      />
+                      <span>使用這個服務（取消勾選會改回系統預設，設定仍會保留）</span>
+                    </label>
+                    {activeMeta.requiresApiKey && hasSavedKey && (
+                      <label className="flex min-h-[44px] items-center gap-2.5 cursor-pointer select-none">
                         <input
                           type="checkbox"
                           checked={clearApiKey}
@@ -1198,69 +1332,13 @@ export function AiSettingsPage() {
                           }}
                           className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
                         />
-                        <span>清除已儲存的 API Key</span>
+                        <span>清除已儲存的金鑰</span>
                       </label>
                     )}
                   </div>
-                )}
+                </details>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-center">
-                  <div>
-                    <label
-                      htmlFor="ai-display-name"
-                      className="block text-sm font-medium text-on-surface-variant mb-1.5"
-                    >
-                      顯示備註名稱 (選填)
-                    </label>
-                    <input
-                      id="ai-display-name"
-                      type="text"
-                      maxLength={80}
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="例如：個人 OpenAI 教學專用帳號"
-                      className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-sm text-on-surface"
-                    />
-                  </div>
-
-                  <label className="flex min-h-[44px] items-center gap-2.5 cursor-pointer select-none sm:pt-6">
-                    <input
-                      type="checkbox"
-                      checked={isEnabled}
-                      onChange={(e) => setIsEnabled(e.target.checked)}
-                      className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
-                    />
-                    <span className="text-sm font-medium text-on-surface">
-                      啟用此自訂 AI 服務
-                    </span>
-                  </label>
-                </div>
-
-                {/* Live Connection Test Result Banner */}
-                {testResult && (
-                  <div
-                    role="status"
-                    className={`flex items-start gap-3 rounded-xl border p-4 text-sm ${
-                      testResult.ok
-                        ? 'border-success/30 bg-success-container text-on-success-container'
-                        : 'border-error/30 bg-error-container text-on-error-container'
-                    }`}
-                  >
-                    {testResult.ok ? (
-                      <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
-                    ) : (
-                      <XCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
-                    )}
-                    <div className="space-y-0.5">
-                      <div className="font-semibold">
-                        {testResult.ok
-                          ? `連線測試成功 (${testResult.latencyMs} ms)`
-                          : '連線測試失敗'}
-                      </div>
-                      <p className="text-xs opacity-90">{testResult.message}</p>
-                    </div>
-                  </div>
-                )}
+                {testResultBanner}
 
                 <div className="flex flex-wrap items-center justify-end gap-3 border-t border-outline-variant/60 pt-4">
                   <Button
@@ -1286,6 +1364,7 @@ export function AiSettingsPage() {
               </form>
             </CardContent>
           </Card>
+          )}
         </>
       )}
 
@@ -1293,8 +1372,8 @@ export function AiSettingsPage() {
       <Modal
         isOpen={isDisconnectModalOpen}
         onClose={() => setIsDisconnectModalOpen(false)}
-        title="確認中斷自訂 AI 服務"
-        description="中斷後系統將永久刪除已加密儲存的 API Key，並恢復使用系統預設的本機 Ollama 服務。"
+        title="確認中斷連結"
+        description="中斷後會刪除已儲存的金鑰，並改回系統預設的 Ollama。"
         size="sm"
         footer={
           <>

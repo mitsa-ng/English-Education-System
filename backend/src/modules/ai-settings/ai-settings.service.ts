@@ -69,7 +69,7 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     provider: 'openrouter',
     label: 'OpenRouter（一鍵登入 / 多模型）',
     defaultBaseUrl: 'https://openrouter.ai/api/v1',
-    defaultModel: 'openai/gpt-4o-mini',
+    defaultModel: 'openrouter/free',
     requiresApiKey: true,
     supportsOAuth: true,
   },
@@ -93,7 +93,7 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     provider: 'gemini',
     label: 'Google Gemini API',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultModel: 'gemini-2.0-flash',
+    defaultModel: 'gemini-3.5-flash-lite',
     requiresApiKey: true,
     supportsOAuth: false,
   },
@@ -343,7 +343,7 @@ export class AiSettingsService {
             isFree: false,
           }));
       } else if (provider === 'gemini') {
-        const res = await fetch(`${baseUrl}/v1beta/models?key=${encodeURIComponent(apiKey!)}`, {
+        const res = await fetch(`${baseUrl}/models?key=${encodeURIComponent(apiKey!)}`, {
           headers: { Accept: 'application/json' },
           signal: controller.signal,
         });
@@ -536,6 +536,7 @@ export class AiSettingsService {
     }
 
     const preset = PRESET_MAP.get('openrouter')!;
+    const existing = await this.prisma.aiProviderConfig.findUnique({ where: { userId } });
     const saved = await this.prisma.aiProviderConfig.upsert({
       where: { userId },
       create: {
@@ -555,6 +556,8 @@ export class AiSettingsService {
         baseUrl: preset.defaultBaseUrl,
         apiKeyEnc: encryptSecret(apiKey, this.getEncryptionSecret()),
         apiKeyHint: maskApiKey(apiKey),
+        // 從別的服務換過來時，原本的模型名稱在 OpenRouter 不能用
+        ...(existing?.provider === 'openrouter' ? {} : { model: preset.defaultModel }),
         authMethod: 'oauth_openrouter',
         isEnabled: true,
       },

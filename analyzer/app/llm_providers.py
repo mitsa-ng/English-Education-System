@@ -43,9 +43,9 @@ DEFAULT_BASE_URLS: Dict[str, str] = {
 DEFAULT_MODELS: Dict[str, str] = {
     "ollama": os.environ.get("OLLAMA_MODEL", "phi3"),
     "openai": "gpt-4o-mini",
-    "openrouter": "openai/gpt-4o-mini",
+    "openrouter": "openrouter/free",
     "anthropic": "claude-3-5-haiku-latest",
-    "gemini": "gemini-2.0-flash",
+    "gemini": "gemini-3.5-flash-lite",
     "chatgpt_oauth": "gpt-4o-mini",
     "custom": "gpt-4o-mini",
 }

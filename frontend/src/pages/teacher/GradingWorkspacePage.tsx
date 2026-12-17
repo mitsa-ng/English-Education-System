@@ -1511,7 +1511,7 @@ export function GradingWorkspacePage() {
         isOpen={isWebImportOpen}
         onClose={() => setIsWebImportOpen(false)}
         title="用 ChatGPT / Claude 網頁訂閱批改（免 API 費）"
-        description="三步驟直接使用您已付費的網頁訂閱完成批改，匯入後自動標記行內錯誤與統計報表。"
+        description="用您平常使用的 ChatGPT 或 Claude 網頁批改，免費帳號也可以。貼回回覆後會自動標記錯誤。"
         size="lg"
       >
         <form onSubmit={handleImportWebAnalysis} className="space-y-5">

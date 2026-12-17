@@ -85,16 +85,15 @@ describe('AiSettingsPage', () => {
     renderPage();
     await screen.findByText(/目前使用：本地 Ollama/);
 
-    await user.selectOptions(
-      screen.getByLabelText('快速選擇 AI 服務／端點預設'),
-      'openai',
-    );
-    expect(screen.getByLabelText(/API 端點網址/)).toHaveValue(
+    expect(screen.queryByRole('button', { name: '儲存設定' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '設定其他服務' }));
+    expect(screen.getByLabelText('選擇服務')).toHaveValue('openai');
+    expect(screen.getByLabelText('服務網址')).toHaveValue(
       'https://api.openai.com/v1',
     );
-    expect(screen.getByLabelText(/模型名稱/)).toHaveValue('gpt-4o-mini');
+    expect(screen.getByLabelText('模型')).toHaveValue('gpt-4o-mini');
 
-    await user.type(screen.getByLabelText('API Key'), 'sk-test-test-test');
+    await user.type(screen.getByLabelText('API 金鑰'), 'sk-test-test-test');
     await user.click(screen.getByRole('button', { name: '儲存設定' }));
 
     await waitFor(() => {
@@ -173,7 +172,8 @@ describe('AiSettingsPage', () => {
     renderPage();
     await screen.findByText(/目前使用：本地 Ollama/);
 
-    const select = screen.getByLabelText('快速選擇 AI 服務／端點預設') as HTMLSelectElement;
+    await userEvent.click(screen.getByRole('button', { name: '設定其他服務' }));
+    const select = screen.getByLabelText('選擇服務') as HTMLSelectElement;
     const optionValues = Array.from(select.options).map((o) => o.value);
     expect(optionValues).not.toContain('chatgpt_oauth');
     expect(optionValues).not.toContain('web_subscription');
@@ -341,11 +341,10 @@ describe('AiSettingsPage', () => {
     renderPage();
     await screen.findByText(/目前使用：本地 Ollama/);
 
-    await user.selectOptions(
-      screen.getByLabelText('快速選擇 AI 服務／端點預設'),
-      'openrouter',
-    );
-    await user.click(screen.getByRole('button', { name: '僅取得免費模型' }));
+    await user.click(screen.getByRole('button', { name: '設定其他服務' }));
+    await user.selectOptions(screen.getByLabelText('選擇服務'), 'openrouter');
+    expect(screen.getByLabelText('模型')).toHaveValue('openrouter/free');
+    await user.click(screen.getByRole('button', { name: '列出免費模型' }));
 
     await waitFor(() => {
       expect(aiSettingsApi.listModels).toHaveBeenCalledWith(
@@ -353,9 +352,9 @@ describe('AiSettingsPage', () => {
       );
     });
 
-    const select = await screen.findByLabelText('選擇拉取的模型');
+    const select = await screen.findByLabelText('從清單選模型');
     await user.selectOptions(select, 'google/gemma-3-27b-it:free');
-    expect(screen.getByLabelText(/模型名稱/)).toHaveValue('google/gemma-3-27b-it:free');
+    expect(screen.getByLabelText('模型')).toHaveValue('google/gemma-3-27b-it:free');
   });
 
   it('selects NVIDIA NIM preset, auto-fills endpoint/model/name, and saves as custom provider', async () => {
@@ -377,18 +376,21 @@ describe('AiSettingsPage', () => {
     renderPage();
     await screen.findByText(/目前使用：本地 Ollama/);
 
-    const providerSelect = screen.getByLabelText('快速選擇 AI 服務／端點預設');
-    await user.selectOptions(providerSelect, 'nvidia_nim');
+    await user.click(screen.getByRole('button', { name: '設定 NVIDIA NIM' }));
 
-    expect(screen.getByLabelText(/API 端點網址/)).toHaveValue(
+    expect(screen.getByRole('link', { name: /申請金鑰/ })).toHaveAttribute(
+      'href',
+      'https://build.nvidia.com/settings/api-keys',
+    );
+    expect(screen.getByLabelText('服務網址')).toHaveValue(
       'https://integrate.api.nvidia.com/v1',
     );
-    expect(screen.getByLabelText(/模型名稱/)).toHaveValue(
+    expect(screen.getByLabelText('模型')).toHaveValue(
       'nvidia/nemotron-3-ultra-550b-a55b',
     );
-    expect(screen.getByLabelText(/顯示備註名稱/)).toHaveValue('NVIDIA NIM');
+    expect(screen.getByLabelText(/備註名稱/)).toHaveValue('NVIDIA NIM');
 
-    await user.type(screen.getByLabelText('API Key'), 'nvapi-test-key-8888');
+    await user.type(screen.getByLabelText('API 金鑰'), 'nvapi-test-key-8888');
     await user.click(screen.getByRole('button', { name: '儲存設定' }));
 
     await waitFor(() => {
@@ -405,7 +407,7 @@ describe('AiSettingsPage', () => {
       );
     });
 
-    expect(providerSelect).toHaveValue('nvidia_nim');
     expect(await screen.findByText(/目前使用：NVIDIA NIM/)).toBeInTheDocument();
+    expect(screen.getByText('使用中')).toBeInTheDocument();
   });
 });

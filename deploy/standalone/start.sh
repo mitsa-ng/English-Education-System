@@ -4,7 +4,7 @@ set -e
 : "${MINIO_ENDPOINT:?請填 MINIO_ENDPOINT（Supabase Storage 的 S3 Endpoint）}"
 
 case "$DATABASE_URL" in
-  *'[YOUR-'*) echo "DATABASE_URL 裡的 [YOUR-PASSWORD] 還沒換成資料庫密碼。" >&2; exit 1 ;;
+  *'[YOUR-'*) echo "DATABASE_URL 裡的 [YOUR-DATABASE-PASSWORD] 還沒換成資料庫密碼。" >&2; exit 1 ;;
   *.supabase.co:* | *:6543/*) echo "DATABASE_URL 要用 Supabase 的 Session pooler 連線字串（主機有 pooler、連接埠 5432）。" >&2; exit 1 ;;
 esac
 

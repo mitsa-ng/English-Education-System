@@ -21,8 +21,22 @@ import { parseImportedAnalysis } from './import-analysis.util';
 
 const QUESTION_TYPES = new Set<string>(['MULTIPLE_CHOICE', 'SEMANTIC', 'PRAGMATIC', 'READING', 'LISTENING', 'EXAM']);
 
+/** 問答題寫到幾個英文字，才當成需要檢查拼字與文法的長篇回答；短答、聽寫不用。 */
+const LONG_ANSWER_WORDS = 20;
+
+/** 沒有選項的題目裡，學生寫成長篇的回答。 */
+export function longAnswers(questions: unknown[], answers: Record<string, string>): string {
+  return (questions as { id: string; options?: unknown[] }[])
+    .filter((q) => !q.options?.length)
+    .map((q) => answers[q.id]?.trim() ?? '')
+    .filter((text) => (text.match(/[A-Za-z]+(?:['’][A-Za-z]+)*/g) ?? []).length >= LONG_ANSWER_WORDS)
+    .join('\n\n');
+}
+
 /** 同時進行中的分析上限（docs/analysis-service.md：單實例單教師量體）。 */
 const MAX_CONCURRENT = 3;
+
+const NO_WRITING = { spellingCount: 0, grammarCount: 0, semanticCount: 0, wordCount: 0 };
 
 type InputSource = 'content' | 'latestFile';
 
@@ -220,7 +234,7 @@ export class AnalysisService implements OnApplicationBootstrap {
       ]);
 
       if (QUESTION_TYPES.has(record.submission.assignment.type)) {
-        await this.executeQuestionAssist(resultId, record.submission, llmConfig);
+        await this.executeQuestionAssist(resultId, record.language, record.submission, llmConfig);
         return;
       }
 
@@ -281,29 +295,44 @@ export class AnalysisService implements OnApplicationBootstrap {
     }
   }
 
-  /** 題目型作業：依題型產生每題建議，存入 resultJson.items（errors 留空以相容作文介面）。 */
+  /** 題目型作業：依題型產生每題建議，存入 resultJson.items；有長篇回答時另外檢查拼字與文法，存入 errors。 */
   private async executeQuestionAssist(
     resultId: string,
+    language: string,
     submission: Submission & { assignment: { type: string; description: string | null; questions: unknown } },
     llmConfig: Awaited<ReturnType<AiSettingsService['resolveLlmConfigForUsers']>> | undefined,
   ): Promise<void> {
     if (!this.engine.assistQuestions) {
       throw new AnalysisEngineUnavailableError('分析引擎不支援題目輔助');
     }
+    const questions = submission.assignment.questions as unknown[];
+    const answers = (submission.answers ?? {}) as Record<string, string>;
     const output = await this.engine.assistQuestions({
       assignmentType: submission.assignment.type as QuestionAssignmentType,
       passage: submission.assignment.description ?? '',
-      questions: submission.assignment.questions as unknown[],
-      answers: (submission.answers ?? {}) as Record<string, string>,
+      questions,
+      answers,
       ...(llmConfig ? { llmConfig } : {}),
     });
+    const text = longAnswers(questions, answers);
+    let writing: AnalysisOutput | null = null;
+    if (text) {
+      try {
+        writing = await this.engine.analyzeText({ text, language, ...(llmConfig ? { llmConfig } : {}) });
+      } catch (error) {
+        // 逐題建議已經拿到了，不要因為這一步失敗就全部作廢
+        this.logger.warn(`analysis ${resultId} 長篇回答檢查失敗：${String(error)}`);
+        const note = '長篇回答的拼字與文法這次沒有檢查成功，可以重新執行。';
+        output.summary.note = output.summary.note ? `${output.summary.note} ${note}` : note;
+      }
+    }
     await this.prisma.analysisResult.update({
       where: { id: resultId },
       data: {
         status: 'COMPLETED',
         resultJson: {
-          errors: [],
-          summary: { spellingCount: 0, grammarCount: 0, semanticCount: 0, wordCount: 0 },
+          errors: writing?.errors ?? [],
+          summary: writing?.summary ?? NO_WRITING,
           items: output.items,
           assistSummary: output.summary,
         } as object,
@@ -393,14 +422,15 @@ export class AnalysisService implements OnApplicationBootstrap {
         annotatedPdfAttachmentId = created.id;
       }
     }
+    // 題目型的結果含對錯與參考答案線索，批改前學生仍可重交，所以只給教師端
+    const hidden = Boolean(result?.items) && viewerRole === 'STUDENT';
     return {
       ...this.toSummary(record),
       result: result
         ? {
-            errors: result.errors,
-            summary: result.summary,
-            // 逐題建議含對錯與參考答案線索，批改前學生仍可重交，所以只給教師端
-            ...(result.items && viewerRole !== 'STUDENT' ? { items: result.items, assistSummary: result.assistSummary } : {}),
+            errors: hidden ? [] : result.errors,
+            summary: hidden ? NO_WRITING : result.summary,
+            ...(result.items && !hidden ? { items: result.items, assistSummary: result.assistSummary } : {}),
           }
         : null,
       annotatedPdfAttachmentId,

@@ -188,6 +188,41 @@ describe('AnalysisService — 題目型作業走依題型輔助', () => {
     expect(JSON.stringify(await service.getLatest(student, 'sub-mc', false))).not.toContain('"verdict"');
   });
 
+  it('長篇問答：另外檢查拼字與文法，選擇題和短答不送；檢查失敗時保留逐題建議', async () => {
+    const { service, engine, assistQuestions, records, teacher, seedSubmission } = makeHarness();
+    const long = 'Last summer I goed to Taipei with my family and we ate many delicious foods near the old river every single night.';
+    seedSubmission('sub-long', {
+      content: null,
+      assignment: {
+        type: 'EXAM',
+        questions: [{ id: 'q1', prompt: 'a', options: ['x', 'y'] }, { id: 'q2', prompt: 'b' }, { id: 'q3', prompt: 'c' }],
+      },
+      answers: { q1: 'A', q2: 'He was late.', q3: long },
+    });
+    const assist = () => ({
+      items: [],
+      summary: { questionCount: 3, answeredCount: 3, suggestedTotal: 0, maxTotal: 3, aiUsed: true, note: null },
+    });
+    assistQuestions.mockResolvedValueOnce(assist()).mockResolvedValueOnce(assist());
+    const errors = [{ type: 'grammar' as const, original: 'goed', suggestion: 'went', explanation: null, offset: 14, length: 4 }];
+    const summary = { spellingCount: 0, grammarCount: 1, semanticCount: 0, wordCount: 21 };
+    engine.analyzeText
+      .mockResolvedValueOnce({ engineVersion: 'x', language: 'en', errors, summary })
+      .mockRejectedValueOnce(new Error('offline'));
+
+    const first = await service.trigger(teacher, 'sub-long', { language: 'en', inputSource: 'content' });
+    await flushMicrotasks(20);
+    expect(engine.analyzeText).toHaveBeenCalledWith({ text: long, language: 'en' });
+    expect(records.get(first.id)?.resultJson).toMatchObject({ errors, summary });
+    const student: AuthenticatedUser = { userId: 'student-1', role: 'STUDENT' };
+    expect(JSON.stringify(await service.getLatest(student, 'sub-long', false))).not.toContain('goed');
+
+    const second = await service.trigger(teacher, 'sub-long', { language: 'en', inputSource: 'content' });
+    await flushMicrotasks(20);
+    expect(records.get(second.id)).toMatchObject({ status: 'COMPLETED', resultJson: { errors: [] } });
+    expect(JSON.stringify(records.get(second.id)?.resultJson)).toContain('沒有檢查成功');
+  });
+
   it('題目型作業沒有作答 → 422 ANALYSIS_NO_CONTENT', async () => {
     const { service, teacher, seedSubmission } = makeHarness();
     seedSubmission('sub-empty', { content: null, assignment: { type: 'SEMANTIC', questions: [] } });

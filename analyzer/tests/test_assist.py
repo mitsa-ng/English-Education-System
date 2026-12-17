@@ -54,3 +54,30 @@ def test_open_question_raises_when_ai_down(monkeypatch):
     except ProviderRequestError:
         return
     raise AssertionError("expected ProviderRequestError")
+
+
+def test_exam_scores_choices_without_ai_and_sends_only_open_questions(monkeypatch):
+    prompts = []
+
+    def fake(_cfg, _system, prompt, **_k):
+        prompts.append(prompt)
+        return '[{"id":"o1","verdict":"partial","suggestedPoints":3,"rationale":"r","teachingTip":"t"}]'
+
+    monkeypatch.setattr(assist_mod, "_call_provider_chat", fake)
+    out = assist_mod.assist("EXAM", "", MC, {"q1": "B", "q2": "A"})
+    assert prompts == [] and out["summary"]["suggestedTotal"] == 5
+
+    essay = {"id": "o1", "passage": "A long story.", "prompt": "Why did he leave?", "answer": "He was late", "points": 5}
+    out = assist_mod.assist("EXAM", "", [*MC, essay], {"q1": "B", "o1": "late"})
+    assert "A long story." in prompts[0] and "Why did he leave?" in prompts[0] and "She ___ to school." not in prompts[0]
+    assert out["summary"]["suggestedTotal"] == 8
+
+
+def test_listening_choices_survive_ai_outage_but_open_answers_do_not(monkeypatch):
+    def boom(*_a, **_k):
+        raise ProviderRequestError("down")
+
+    monkeypatch.setattr(assist_mod, "_call_provider_chat", boom)
+    out = assist_mod.assist("LISTENING", "", MC, {"q1": "B"})
+    assert out["items"][0]["verdict"] == "correct" and out["summary"]["note"]
+    assert assist_mod.needs_ai("LISTENING", [{"id": "l1", "prompt": "x", "answer": "y"}], {"l1": "z"})

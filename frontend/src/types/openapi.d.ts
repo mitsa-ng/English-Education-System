@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 下載資料庫備份（僅第一位註冊的老師；不含附件檔案）
+         * @description 只有 discovery 的 features 含 backup 的站可用；pg_dump 自訂格式，用 pg_restore 還原。
+         */
+        get: operations["downloadBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/register": {
         parameters: {
             query?: never;
@@ -259,6 +279,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/questions/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 讀出考卷檔案的文字（教師；不存檔，確認後再放進作業的 questions）
+         * @description 支援 docx／pdf／txt／jpg／png，≤ 20MB、PDF 最多 30 頁。掃描檔與圖片會做文字辨識。
+         */
+        post: operations["extractQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assignments/{assignmentId}": {
         parameters: {
             query?: never;
@@ -295,8 +335,109 @@ export interface paths {
         /**
          * 學生提交／重新提交（upsert：同作業同人覆蓋更新）
          * @description 僅 PUBLISHED 作業且狀態未達 RETURNED 可提交。
+         *     考試（EXAM）要先呼叫 start；draft=true 為存檔，省略則交卷，交卷或逾時後不可再改。
+         *     逾時或老師關閉時，以最後一次存檔的答案交卷；整份都是選擇題會自動計分（GRADED）。
          */
         post: operations["submitAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assignments/{assignmentId}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 設定小組（整份取代；空陣列＝取消分組）
+         * @description 同組學生共用一份提交。沒編入的學生各自繳交。考試不能分組。
+         */
+        put: operations["setAssignmentGroups"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assignments/{assignmentId}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 複製作業到其他班級（含附件，不含分組與個別延長） */
+        post: operations["copyAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assignments/{assignmentId}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+                attachmentId: components["parameters"]["attachmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 移除作業的老師附件 */
+        delete: operations["deleteAssignmentAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assignments/{assignmentId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 學生開始考試並起算時限（重複呼叫回傳同一份） */
+        post: operations["startExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assignments/{assignmentId}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 一次發還所有已批改的提交 */
+        post: operations["returnGradedSubmissions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -728,7 +869,7 @@ export interface paths {
          * @description 附件先申請、後上傳：本端點驗證檔名/大小/擁有者後簽發 presigned URL，
          *     客戶端直接 PUT 到 MinIO（經 caddy），完成後附件即生效。
          *     限制：單檔 ≤ 20MB；副檔名白名單 pdf/png/jpg/jpeg/txt/docx；
-         *     教材另可上傳 pptx/xlsx/mp3/m4a。
+         *     老師的作業附件另可上傳 mp3/m4a；教材另可上傳 pptx/xlsx/mp3/m4a。
          */
         post: operations["createUpload"];
         delete?: never;
@@ -797,10 +938,14 @@ export interface components {
             /**
              * @example [
              *       "essay-analysis",
-             *       "grade-export"
+             *       "backup"
              *     ]
              */
             features?: string[];
+            /** @description 還沒有老師註冊，這是新站 */
+            needsSetup?: boolean;
+            /** @description 是否還能註冊老師帳號 */
+            teacherSignupOpen?: boolean;
         };
         AuthTokens: {
             /** @description JWT，15 分鐘效期 */
@@ -942,23 +1087,44 @@ export interface components {
             classId: string;
             title: string;
             /** @enum {string} */
-            type: "ESSAY" | "GENERAL" | "MULTIPLE_CHOICE" | "SEMANTIC" | "PRAGMATIC" | "READING";
+            type: "ESSAY" | "GENERAL" | "MULTIPLE_CHOICE" | "SEMANTIC" | "PRAGMATIC" | "READING" | "LISTENING" | "EXAM";
             /** @enum {string} */
             status: "DRAFT" | "PUBLISHED" | "CLOSED";
             /** Format: date-time */
             dueAt?: string | null;
-            /** @description 已提交人數（教師視角） */
+            /**
+             * Format: date-time
+             * @description 考試開放作答時間（EXAM）
+             */
+            opensAt?: string | null;
+            /** @description 作答時限（EXAM） */
+            durationMinutes?: number | null;
+            /** @description 每位學生題目順序不同（教師視角） */
+            shuffleQuestions?: boolean;
+            /** @description 個別延長時間 { studentId: 分鐘 }（教師視角） */
+            extraMinutes?: {
+                [key: string]: number;
+            };
+            /** @description 分組（教師視角） */
+            groups?: components["schemas"]["AssignmentGroup"][];
+            /** @description 已提交份數（教師視角） */
             submissionCount?: number;
             /** @description 待批改份數（教師視角，僅列表） */
             pendingGradingCount?: number;
-            /** @description 題目型作業的題目；學生端回應不含 answer */
+            /** @description 題目型作業的題目；學生端回應不含 answer，考試開始作答前為 null */
             questions?: components["schemas"]["AssignmentQuestion"][] | null;
             /** Format: date-time */
             createdAt: string;
         };
+        AssignmentGroup: {
+            name: string;
+            studentIds: string[];
+        };
         AssignmentQuestion: {
             id: string;
             prompt: string;
+            /** @description 題組文章或大題說明，顯示在這一題之前 */
+            passage?: string;
             /** @description 選擇題選項，依序為 A、B、C… */
             options?: string[];
             /** @description 選擇題代號或參考答案（僅教師可見） */
@@ -969,17 +1135,31 @@ export interface components {
             description?: string;
             /** Format: date-time */
             publishedAt?: string | null;
+            /** @description 自己的小組（學生視角） */
+            group?: {
+                name?: string;
+                members?: string[];
+            } | null;
             attachments?: components["schemas"]["AttachmentInfo"][];
         };
         CreateAssignmentRequest: {
             title: string;
             description?: string;
             /** @enum {string} */
-            type: "ESSAY" | "GENERAL" | "MULTIPLE_CHOICE" | "SEMANTIC" | "PRAGMATIC" | "READING";
+            type: "ESSAY" | "GENERAL" | "MULTIPLE_CHOICE" | "SEMANTIC" | "PRAGMATIC" | "READING" | "LISTENING" | "EXAM";
             /** Format: date-time */
             dueAt?: string;
             /**
-             * @description true 則建立後直接 PUBLISHED
+             * Format: date-time
+             * @description 考試開放作答時間（EXAM）
+             */
+            opensAt?: string | null;
+            /** @description 作答時限（EXAM） */
+            durationMinutes?: number | null;
+            /** @default false */
+            shuffleQuestions: boolean;
+            /**
+             * @description true 則建立後直接 PUBLISHED（聽力作業要先上傳音檔）
              * @default false
              */
             publishNow: boolean;
@@ -990,6 +1170,18 @@ export interface components {
             description?: string;
             /** Format: date-time */
             dueAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 考試開放作答時間（EXAM）
+             */
+            opensAt?: string | null;
+            /** @description 作答時限（EXAM） */
+            durationMinutes?: number | null;
+            shuffleQuestions?: boolean;
+            /** @description 個別延長時間 { studentId: 分鐘 }，整份取代 */
+            extraMinutes?: {
+                [key: string]: number;
+            };
             /** @enum {string} */
             status?: "DRAFT" | "PUBLISHED" | "CLOSED";
             questions?: components["schemas"]["AssignmentQuestion"][];
@@ -1003,11 +1195,14 @@ export interface components {
             studentNumber?: string;
             name: string;
             /** @enum {string} */
-            status: "PENDING" | "SUBMITTED" | "GRADED" | "RETURNED";
+            status: "PENDING" | "IN_PROGRESS" | "SUBMITTED" | "GRADED" | "RETURNED";
             /** Format: date-time */
             submittedAt?: string | null;
             grade?: number | null;
             hasAnalysis?: boolean;
+            groupName?: string | null;
+            /** @description 考試中離開畫面的次數 */
+            leaveCount?: number;
         };
         SubmissionDetail: {
             /** Format: uuid */
@@ -1022,7 +1217,7 @@ export interface components {
                 [key: string]: string;
             } | null;
             /** @enum {string} */
-            status: "SUBMITTED" | "GRADED" | "RETURNED";
+            status: "IN_PROGRESS" | "SUBMITTED" | "GRADED" | "RETURNED";
             /** Format: date-time */
             submittedAt: string;
             /** Format: date-time */
@@ -1031,16 +1226,37 @@ export interface components {
             feedback?: string | null;
             attachments?: components["schemas"]["AttachmentInfo"][];
             latestAnalysis?: components["schemas"]["AnalysisResultSummary"] | null;
+            /** @description 考試作答中的剩餘秒數；null 為不限時 */
+            remainingSeconds?: number | null;
+            /** @description 考試的選擇題小計（僅教師） */
+            objectiveScore?: {
+                earned?: number;
+                total?: number;
+            };
+            /** @description 考試中離開畫面的次數（僅教師） */
+            leaveCount?: number;
         };
         SubmitAssignmentRequest: {
             /** @description 作業本文（作文必填） */
             content?: string;
-            /** @description 題目作答 { questionId: 答案 }（選擇題為 A/B/C…） */
+            /** @description 題目作答 { questionId: 答案 }（選擇題為 A/B/C…）。考試只帶有變動的題目，空字串＝清除 */
             answers?: {
                 [key: string]: string;
             };
             /** @description 先經 /v1/uploads 取得的 attachmentId（取代舊附件） */
             newAttachmentIds?: string[];
+            /**
+             * Format: date-time
+             * @description 小組作業必填，畫面上那一版的 submittedAt（還沒人交過則為 null）
+             */
+            basedOn?: string | null;
+            /**
+             * @description 存檔但不交卷（EXAM）
+             * @default false
+             */
+            draft: boolean;
+            /** @description 上次存檔後離開畫面的次數（EXAM） */
+            leaves?: number;
         };
         GradeSubmissionRequest: {
             grade?: number;
@@ -1452,6 +1668,38 @@ export interface operations {
             };
         };
     };
+    downloadBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 備份檔 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 備份沒有完成 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     registerTeacher: {
         parameters: {
             query?: never;
@@ -1580,6 +1828,15 @@ export interface operations {
                      *       }
                      *     }
                      */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 同一帳號嘗試太多次，或登入的人太多 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["Error"];
                 };
             };
@@ -1990,7 +2247,7 @@ export interface operations {
                 page?: components["parameters"]["page"];
                 limit?: components["parameters"]["limit"];
                 status?: "DRAFT" | "PUBLISHED" | "CLOSED";
-                type?: "ESSAY" | "GENERAL" | "MULTIPLE_CHOICE" | "SEMANTIC" | "PRAGMATIC" | "READING";
+                type?: "ESSAY" | "GENERAL" | "MULTIPLE_CHOICE" | "SEMANTIC" | "PRAGMATIC" | "READING" | "LISTENING" | "EXAM";
             };
             header?: never;
             path: {
@@ -2044,6 +2301,67 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    extractQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 讀到的文字 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        text: string;
+                        /** @description 檔案裡沒有讀入的圖片張數 */
+                        imageCount: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description 檔案超過 20MB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 檔案讀不出來（損壞、有密碼、沒有文字、格式不支援） */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 讀檔服務目前無法使用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getAssignment: {
@@ -2150,7 +2468,7 @@ export interface operations {
             query?: {
                 page?: components["parameters"]["page"];
                 limit?: components["parameters"]["limit"];
-                status?: "PENDING" | "SUBMITTED" | "GRADED" | "RETURNED";
+                status?: "PENDING" | "IN_PROGRESS" | "SUBMITTED" | "GRADED" | "RETURNED";
             };
             header?: never;
             path: {
@@ -2204,7 +2522,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description 作業已關閉或已發還，無法提交 */
+            /** @description 作業已關閉或已發還、考試已交卷，或組員已有較新版本 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2224,6 +2542,168 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    setAssignmentGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    groups: components["schemas"]["AssignmentGroup"][];
+                };
+            };
+        };
+        responses: {
+            /** @description 已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 已繳交的組別不能移出組員；已自行繳交的學生不能編入小組 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    copyAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    classIds: string[];
+                    /** @default false */
+                    publishNow?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 各班的新作業 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AssignmentDetail"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAssignmentAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+                attachmentId: components["parameters"]["attachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已移除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 作答中的提交（status=IN_PROGRESS，含 remainingSeconds） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 考試還沒開始、已結束或沒有開放 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    returnGradedSubmissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 發還份數 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        returned: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listMySubmissions: {

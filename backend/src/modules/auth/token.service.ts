@@ -18,7 +18,8 @@ export interface IssuedTokens {
 }
 
 const REFRESH_COOKIE_NAME = 'refreshToken';
-const BCRYPT_ROUNDS = 12;
+/** 免費雲端的 CPU 很慢，部署時設 10（OWASP 下限）；已存的密碼沿用當時的強度。 */
+const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 12;
 
 /**
  * Token 生命週期管理（separate decision from actions：

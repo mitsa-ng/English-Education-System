@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import type {
   AssignmentDetail,
+  AssignmentGroup,
   AssignmentSummary,
   CreateAssignmentRequest,
   ListAssignmentsQuery,
@@ -56,5 +57,25 @@ export const assignmentsApi = {
    */
   async delete(assignmentId: string): Promise<void> {
     return apiClient.delete<void>(`/assignments/${assignmentId}`);
+  },
+
+  /** 整份取代分組；空陣列＝取消分組。 */
+  async setGroups(assignmentId: string, groups: AssignmentGroup[]): Promise<AssignmentDetail> {
+    return apiClient.put<AssignmentDetail>(`/assignments/${assignmentId}/groups`, { groups });
+  },
+
+  async copy(assignmentId: string, data: { classIds: string[]; publishNow: boolean }): Promise<void> {
+    await apiClient.post(`/assignments/${assignmentId}/copy`, data);
+  },
+
+  /** 讀出考卷檔案的文字，不會存檔。 */
+  async extractQuestions(file: File): Promise<{ text: string; imageCount: number }> {
+    const form = new FormData();
+    form.append('file', file);
+    return apiClient.post('/questions/extract', form);
+  },
+
+  async deleteAttachment(assignmentId: string, attachmentId: string): Promise<void> {
+    return apiClient.delete<void>(`/assignments/${assignmentId}/attachments/${attachmentId}`);
   },
 };

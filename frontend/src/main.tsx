@@ -2,8 +2,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { serverManager } from './api/serverManager';
 import { ToastProvider } from './components/common/Toast';
 import './index.css';
+
+// 要在路由啟動前執行，轉址會清掉網址 # 後面的站點清單
+void serverManager.initialize();
 
 const rootElement = document.getElementById('root');
 

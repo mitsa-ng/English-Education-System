@@ -124,6 +124,13 @@ modules/analysis（NestJS）              analyzer sidecar（FastAPI）
 
 **對應 Project-EAT 程式**：`OCREngine.process_pdf`（`ocr_engine.py`，數位 PDF 走 PyMuPDF、掃描/手寫走 RapidOCR）→ `NLPEngine.analyse(ocr_words)`（`nlp_engine.py`）→ `Annotator`（`annotator.py`，色彩標註 + 側欄）。
 
+### 2.3.1 `POST /internal/extract-text` — 讀出考卷檔案的文字（同步）
+
+`multipart/form-data`，欄位 `file`（docx／pdf／txt／jpg／png，≤ 20MB，PDF ≤ 30 頁）。不需要 LLM。回應 `{ "text": string, "imageCount": number }`；檔案有問題回 422 `ANALYZER_EXTRACT_FAILED`，`message` 可直接給老師看。
+
+- docx 會還原自動編號（題號、選項代號不在文字裡）與底線空白；PDF 與圖片會還原分行、折行與雙欄順序。
+- 題目格式不在這裡解析，由前端 `utils/questions.ts` 處理。
+
 ### 2.4 錯誤回應（sidecar → backend）
 
 格式與主 API 一致：`{ "error": { "code": "", "message": "", "details": {} } }`

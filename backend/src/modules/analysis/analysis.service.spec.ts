@@ -38,6 +38,7 @@ function makeHarness() {
   const prisma = {
     submission: {
       findUnique: jest.fn(async ({ where: { id } }: { where: { id: string } }) => submissions.get(id) ?? null),
+      count: jest.fn(async () => 1),
     },
     analysisResult: {
       count: jest.fn(async ({ where: { submissionId, status } }: { where: { submissionId: string; status: { in: string[] } } }) => {

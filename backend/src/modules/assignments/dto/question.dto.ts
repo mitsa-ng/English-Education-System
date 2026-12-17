@@ -18,8 +18,12 @@ export const ASSIGNMENT_TYPES = [
   'SEMANTIC',
   'PRAGMATIC',
   'READING',
+  'LISTENING',
+  'EXAM',
 ] as const;
 export type AssignmentTypeValue = (typeof ASSIGNMENT_TYPES)[number];
+
+export const MAX_QUESTIONS = 200;
 
 export class QuestionDto {
   @ApiProperty({ maxLength: 40 })
@@ -33,6 +37,12 @@ export class QuestionDto {
   @MinLength(1)
   @MaxLength(2000)
   prompt!: string;
+
+  @ApiPropertyOptional({ maxLength: 10000, description: '題組文章或大題說明，顯示在這一題之前' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
+  passage?: string;
 
   @ApiPropertyOptional({ type: [String], description: '選擇題選項，依序為 A、B、C…' })
   @IsOptional()

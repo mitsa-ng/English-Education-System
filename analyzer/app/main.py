@@ -16,7 +16,7 @@ from typing import Optional
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from . import assist as assist_mod, llm_providers, pipeline
+from . import assist as assist_mod, extract, llm_providers, ocr_engine, pipeline
 from .contracts import AnalyzeFileResponse, AnalyzeResponse, HealthResponse, TestConnectionResponse
 from .language_prompts import LANGUAGES
 
@@ -127,7 +127,7 @@ def assist(payload: dict) -> dict:
         raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "answers 必須為物件")
     if llm_config is not None and not isinstance(llm_config, dict):
         raise AnalyzerError(400, "ANALYZER_INVALID_REQUEST", "llmConfig 必須為物件")
-    if atype != "MULTIPLE_CHOICE" and not pipeline._uses_custom_provider(llm_config):
+    if assist_mod.needs_ai(atype, questions, answers) and not pipeline._uses_custom_provider(llm_config):
         ensure_ollama()
     try:
         return assist_mod.assist(atype, str(payload.get("passage") or ""), questions, answers, llm_config)
@@ -138,6 +138,21 @@ def assist(payload: dict) -> dict:
     except Exception as exc:  # noqa: BLE001
         logger.exception("assist failed")
         raise AnalyzerError(500, "ANALYZER_INTERNAL_ERROR", "AI 分析時發生問題，請稍後再試。") from exc
+
+
+@app.post("/internal/extract-text", dependencies=[Depends(require_token)])
+def extract_text_endpoint(file: UploadFile = File(...)) -> dict:
+    # 同步函式：FastAPI 會放到執行緒跑，辨識時不會卡住其他請求
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise AnalyzerError(400, "ANALYZER_FILE_TOO_LARGE", "檔案超過 20 MB，請壓縮或分成幾份。")
+    try:
+        return extract.extract_text(data, file.filename or "")
+    except extract.ExtractError as exc:
+        raise AnalyzerError(422, "ANALYZER_EXTRACT_FAILED", str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 — 損壞的檔案會讓解析器丟出各種例外
+        logger.exception("extract failed")
+        raise AnalyzerError(422, "ANALYZER_EXTRACT_FAILED", "這個檔案讀不出來，可能已損壞。請換一份檔案，或直接把題目貼上。") from exc
 
 
 @app.post("/internal/analyze-file", response_model=AnalyzeFileResponse, dependencies=[Depends(require_token)])
@@ -166,6 +181,8 @@ async def analyze_file_endpoint(
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if ext not in ("pdf", "png", "jpg", "jpeg"):
         raise AnalyzerError(415, "ANALYZER_UNSUPPORTED_MEDIA_TYPE", "AI 只能分析 PDF、JPG、PNG 檔，這份檔案請直接下載批改。")
+    if ext != "pdf" and not ocr_engine.HAS_OCR:
+        raise AnalyzerError(415, "ANALYZER_UNSUPPORTED_MEDIA_TYPE", "這個站讀不了照片，請直接下載批改。")
     if not pipeline._uses_custom_provider(parsed_llm_config):
         ensure_ollama()
 

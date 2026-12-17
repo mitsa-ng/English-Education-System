@@ -18,6 +18,7 @@ import {
   Sparkles,
   Sun,
   Table2,
+  Timer,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -162,6 +163,12 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
       icon: <FileText className="h-5 w-5 shrink-0" aria-hidden="true" />,
     },
     {
+      id: 'teacher-exams',
+      label: '大型考試',
+      path: '/teacher/exams',
+      icon: <Timer className="h-5 w-5 shrink-0" aria-hidden="true" />,
+    },
+    {
       id: 'teacher-grading',
       label: '批改工作區',
       path: '/teacher/grading',
@@ -206,6 +213,12 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
       label: '我的作業',
       path: '/student/assignments',
       icon: <BookOpen className="h-5 w-5 shrink-0" aria-hidden="true" />,
+    },
+    {
+      id: 'student-exams',
+      label: '大型考試',
+      path: '/student/exams',
+      icon: <Timer className="h-5 w-5 shrink-0" aria-hidden="true" />,
     },
     {
       id: 'student-materials',

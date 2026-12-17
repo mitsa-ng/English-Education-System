@@ -309,6 +309,8 @@ describe('Assignments & Submissions e2e (M3)', () => {
       expect(res.body.attachmentId).toEqual(expect.any(String));
       expect(res.body.uploadUrl).toMatch(/^https?:\/\//);
       expect(res.body.uploadUrl).toContain('X-Amz-Signature');
+      // Supabase 不收中文路徑
+      expect(new URL(res.body.uploadUrl).pathname).toMatch(/\/attachments\/[0-9a-f-]+\.\w+$/);
       expect(res.body.expiresAt).toEqual(expect.any(String));
     });
 
@@ -334,7 +336,7 @@ describe('Assignments & Submissions e2e (M3)', () => {
         .post('/v1/uploads')
         .set('Authorization', `Bearer ${studentTokenB}`)
         .send({
-          filename: `my-essay-${runId}.txt`,
+          filename: `我的作文-${runId}.txt`,
           mimeType: 'text/plain',
           sizeBytes: 32,
           assignmentId,
@@ -360,6 +362,10 @@ describe('Assignments & Submissions e2e (M3)', () => {
         .expect(200);
       expect(download.body.downloadUrl).toMatch(/^https?:\/\//);
       expect(download.body.downloadUrl).toContain('X-Amz-Signature');
+      expect(new URL(download.body.downloadUrl).searchParams.get('response-content-type')).toBe('text/plain; charset=utf-8');
+      expect(new URL(download.body.downloadUrl).searchParams.get('response-content-disposition')).toContain(
+        encodeURIComponent(`我的作文-${runId}.txt`),
+      );
 
       // 他班學生（未選課）不可下載 → 這裡用未加入任何班的學生近似：生甲已選課可下載說明附件，
       // 改驗下載不存在的附件 → 404

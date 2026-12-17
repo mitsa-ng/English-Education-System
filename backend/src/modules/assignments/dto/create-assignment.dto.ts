@@ -6,13 +6,16 @@ import {
   IsBoolean,
   IsDateString,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { ASSIGNMENT_TYPES, QuestionDto, type AssignmentTypeValue } from './question.dto';
+import { ASSIGNMENT_TYPES, MAX_QUESTIONS, QuestionDto, type AssignmentTypeValue } from './question.dto';
 
 export class CreateAssignmentDto {
   @ApiProperty({ maxLength: 120 })
@@ -31,10 +34,10 @@ export class CreateAssignmentDto {
   @IsEnum(ASSIGNMENT_TYPES)
   type!: AssignmentTypeValue;
 
-  @ApiPropertyOptional({ type: [QuestionDto], maxItems: 50 })
+  @ApiPropertyOptional({ type: [QuestionDto], maxItems: MAX_QUESTIONS })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(MAX_QUESTIONS)
   @ValidateNested({ each: true })
   @Type(() => QuestionDto)
   questions?: QuestionDto[];
@@ -43,6 +46,23 @@ export class CreateAssignmentDto {
   @IsOptional()
   @IsDateString()
   dueAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time', nullable: true, description: '考試開放作答時間（EXAM）' })
+  @IsOptional()
+  @IsDateString()
+  opensAt?: string | null;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 600, nullable: true, description: '作答時限，分鐘（EXAM）' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(600)
+  durationMinutes?: number | null;
+
+  @ApiPropertyOptional({ description: '每位學生題目順序不同（EXAM）' })
+  @IsOptional()
+  @IsBoolean()
+  shuffleQuestions?: boolean;
 
   @ApiPropertyOptional({ default: false, description: 'true 則建立後直接 PUBLISHED' })
   @IsOptional()

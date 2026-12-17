@@ -189,18 +189,8 @@ export function ServerManagerPage(): React.ReactElement {
 
   const handleSwitchServer = (server: ServerProfile) => {
     if (server.id === activeServerId) return;
-    setSwitchingId(server.id);
-    try {
-      serverManager.setActiveServer(server.id);
-      reloadList();
-      toast.info(
-        `已切換至「${server.name}」。此站點使用獨立登入憑證，系統正在重新驗證工作階段。`,
-      );
-    } catch (err) {
-      toast.error(extractApiErrorMessage(err, '切換伺服器失敗'));
-    } finally {
-      setSwitchingId(null);
-    }
+    setSwitchingId(server.id); // 會離開這一頁，不用還原
+    serverManager.setActiveServer(server.id);
   };
 
   const openEditModal = (server: ServerProfile) => {
@@ -293,8 +283,7 @@ export function ServerManagerPage(): React.ReactElement {
           教師伺服器管理
         </h1>
         <p className="mt-1.5 text-sm text-on-surface-variant">
-          一位學生可同時修習多位英語老師的課程。在此新增不同老師自架的伺服器網址，透過
-          discovery 端點驗證後即可一鍵切換。
+          每位老師有自己的站。把老師給你的網址加進來，之後就能在各站之間切換。
         </p>
 
         {/* Credential Isolation Notice */}
@@ -317,9 +306,9 @@ export function ServerManagerPage(): React.ReactElement {
             />
           </svg>
           <div>
-            <p className="font-semibold">各伺服器憑證完全隔離</p>
+            <p className="font-semibold">每個站的帳號分開</p>
             <p className="mt-0.5 text-xs leading-relaxed text-on-primary-container/90">
-              每個教師伺服器均維護獨立的帳號與登入工作階段。切換使用中伺服器時，系統會清除原站點的記憶體權杖並重新連線目標站點；若尚未於該站點登入，系統將引導您重新登入。
+              切換時會前往那位老師的網址，這份清單會一起帶過去。第一次進入要用那位老師給的帳號登入，或用邀請碼註冊，之後會記住登入。
             </p>
           </div>
         </div>
@@ -372,11 +361,6 @@ export function ServerManagerPage(): React.ReactElement {
                                 目前使用中
                               </Badge>
                             )}
-                            {isDefault && (
-                              <Badge variant="neutral" size="sm" showDot={false}>
-                                系統預設
-                              </Badge>
-                            )}
                             {probe?.state === 'online' && (
                               <Badge variant="info" size="sm">
                                 連線正常
@@ -393,7 +377,7 @@ export function ServerManagerPage(): React.ReactElement {
                           </div>
 
                           <p className="break-all font-mono text-xs text-on-surface-variant">
-                            {server.url || '同源預設路徑 (/v1)'}
+                            {server.url || window.location.origin}
                           </p>
 
                           {(server.teacherName || server.school) && (
@@ -487,7 +471,7 @@ export function ServerManagerPage(): React.ReactElement {
             <CardHeader bordered>
               <CardTitle>新增教師伺服器</CardTitle>
               <CardDescription>
-                輸入伺服器網址後，系統會先呼叫 GET /v1/discovery 驗證站點名稱、授課教師與版本資訊。
+                貼上老師給你的網址，確認是那位老師的站之後再加入。
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -815,11 +799,6 @@ export function ServerManagerPage(): React.ReactElement {
           確定要移除伺服器「
           <span className="font-semibold">{deletingServer?.name}</span>」嗎？
         </p>
-        {deletingServer?.id === activeServerId && (
-          <p className="mt-2 rounded-xl bg-warning-container px-3 py-2 text-xs font-medium text-on-warning-container">
-            此站點為目前使用中的伺服器，移除後將自動切換回預設伺服器。
-          </p>
-        )}
       </Modal>
     </div>
   );

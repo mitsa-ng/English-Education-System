@@ -6,6 +6,8 @@ import {
   type AnalysisEngine,
   type AnalysisOutput,
   type EngineHealth,
+  type ExtractTextInput,
+  type ExtractTextOutput,
   type FileAnalysisInput,
   type FileAnalysisOutput,
   type LlmConfigPayload,
@@ -69,6 +71,12 @@ export class AnalyzerHttpClient implements AnalysisEngine {
       method: 'POST',
       json: input,
     });
+  }
+
+  async extractText(file: ExtractTextInput): Promise<ExtractTextOutput> {
+    const form = new FormData();
+    form.append('file', new Blob([file.data as BlobPart], { type: file.mimeType }), file.filename);
+    return this.request<ExtractTextOutput>(`/internal/extract-text`, FILE_TIMEOUT_MS, { method: 'POST', body: form });
   }
 
   async analyzeText(input: TextAnalysisInput): Promise<AnalysisOutput> {

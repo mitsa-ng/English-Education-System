@@ -23,10 +23,16 @@ jobs:
             context: ./analyzer
           - service: frontend
             context: ./frontend
+          - service: standalone
+            context: .
+            file: deploy/standalone/Dockerfile
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Set up QEMU（Apple 晶片的 Mac 要 arm64 映像）
+        uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -47,14 +53,33 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+            # v1.0.0 之前沒有正式版，先讓它的測試版當 latest；之後的測試版不會發給老師
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') || startsWith(github.ref_name, 'v1.0.0-') }}
 
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
+          file: ${{ matrix.file || format('{0}/Dockerfile', matrix.context) }}
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  installer:
+    name: Publish teacher installer
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Zip and attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv deploy english-class
+          zip -r english-class.zip english-class
+          gh release create "$GITHUB_REF_NAME" english-class.zip --generate-notes --prerelease=${{ contains(github.ref_name, '-') }} || gh release upload "$GITHUB_REF_NAME" english-class.zip

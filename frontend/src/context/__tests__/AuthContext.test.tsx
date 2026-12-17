@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../AuthContext';
 import { apiClient } from '../../api/client';
 import { authApi } from '../../api/auth';
-import { serverManager } from '../../api/serverManager';
 
 const TestConsumer: React.FC = () => {
   const { user, accessToken, isAuthenticated, isLoading, login, logout } = useAuth();
@@ -91,11 +90,8 @@ describe('AuthContext', () => {
     expect(apiClient.getAccessToken()).toBe('login-tok');
   });
 
-  it('clears auth state on logout and isolates state on serverManager switch', async () => {
-    const refreshSpy = vi
-      .spyOn(authApi, 'refresh')
-      .mockResolvedValueOnce({ accessToken: 'tok-1', expiresIn: 900 })
-      .mockRejectedValueOnce(new Error('not logged in on server 2'));
+  it('clears auth state on logout', async () => {
+    vi.spyOn(authApi, 'refresh').mockResolvedValueOnce({ accessToken: 'tok-1', expiresIn: 900 });
     vi.spyOn(authApi, 'me').mockResolvedValue({
       id: 'u-stu',
       role: 'STUDENT',
@@ -112,26 +108,12 @@ describe('AuthContext', () => {
 
     await waitFor(() => expect(screen.getByTestId('authed')).toHaveTextContent('true'));
 
-    // Switching server clears old session and attempts refresh on new server
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockRejectedValue(new Error('offline')),
-    );
-    const second = await serverManager.addServer({ url: 'https://other.example.edu', name: 'Other' });
-    vi.unstubAllGlobals();
-
-    await act(async () => {
-      serverManager.setActiveServer(second.id);
-    });
-
-    await waitFor(() => expect(screen.getByTestId('authed')).toHaveTextContent('false'));
-    expect(screen.getByTestId('token')).toHaveTextContent('none');
-    expect(refreshSpy).toHaveBeenCalledTimes(2);
-
     // Logout invokes authApi.logout
     await act(async () => {
       screen.getByRole('button', { name: 'DoLogout' }).click();
     });
     expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('authed')).toHaveTextContent('false');
+    expect(screen.getByTestId('token')).toHaveTextContent('none');
   });
 });

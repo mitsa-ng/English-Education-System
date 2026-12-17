@@ -39,6 +39,8 @@ API 维持原規劃路徑不變：`GET /v1/classes/{classId}/students` 回傳的
 
 `@@unique([assignmentId, studentId])`：重複提交 = 更新同一列（content/attachments 覆蓋、`submittedAt` 重置）。簡化「最新版」語意；若未來需要提交歷史版本，再擴充 `SubmissionRevision`。
 
+小組作業例外：同組共用一列，`groupId` 唯一、`studentId` 為第一位繳交的組員。查「某學生的提交」一律用 `submissionsOf()`（`modules/submissions/own-submission.ts`），直接比對 `studentId` 會漏掉其他組員。
+
 ### 2.4 GradeCategory / GradeEntry 兩層式成績
 
 - `GradeCategory`：加權類別（如 平時 30%），同班級類別權重總和應為 100（應用層驗證）。
@@ -78,6 +80,16 @@ SUBMITTED ──教師評分──▶ GRADED ──發還（設 returnedAt）─
    └──────────── 學生重新提交（僅 GRADED 前 / 作業未 CLOSE）───┘
 ```
 
+考試（EXAM）：
+
+```
+學生按「開始作答」──▶ IN_PROGRESS ──交卷／逾時／老師關閉──▶ SUBMITTED（含開放題）
+                                                      └──▶ GRADED（整份選擇題，自動計分）
+```
+
+- 收卷時間不落庫，由 `examDeadline()` 依目前設定計算：min(開始＋時限, 結束時間)＋個別延長。老師中途改時間，對作答中的學生立即生效。
+- 逾時收卷在讀取提交時執行，沒有排程。
+- 老師修改標準答案時，自動計分會重算；手動改過與已發還的分數不動。
 - `RETURNED` 後不可再提交（此作業定案）。
 - 重新提交：SUBMITTED 狀態下覆蓋更新。
 
@@ -113,6 +125,7 @@ PENDING ──backend 呼叫 sidecar──▶ PROCESSING ──成功──▶ C
 | Student 移出班級 | Enrollment → REMOVED |
 | Student 檔案刪除 | 教師可物理刪（串聯刪 submissions/grades；需二次確認）——M2 決定是否改軟刪 |
 | 使用者帳號 | 教師/學生可停用（M1+ 加 `disabledAt` 欄位時的 migration） |
+| AssignmentGroup | 重新分組時實刪；已繳交的組別保留 |
 | 檔案物件 | 隨擁有者刪除時由 storage service 非同步清理 MinIO |
 
 ## 6. 分析計算層（進步趨勢，不落庫）

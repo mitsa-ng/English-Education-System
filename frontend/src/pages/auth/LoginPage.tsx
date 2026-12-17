@@ -1,15 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { authApi } from '@/api/auth';
 import { ApiError } from '@/api/client';
-import { serverManager } from '@/api/serverManager';
+import { discoveryApi } from '@/api/discovery';
 import { useAuth } from '@/context/AuthContext';
+import type { DiscoveryInfo } from '@/types/api';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const activeServer = serverManager.getActiveServer();
+  const [site, setSite] = useState<DiscoveryInfo | null>(null);
+
+  useEffect(() => {
+    discoveryApi
+      .getDiscoveryInfo()
+      .then((info) => {
+        // 剛架好的站還沒有老師，直接帶去建立站長帳號
+        if (info.needsSetup) navigate('/register', { replace: true });
+        setSite(info);
+      })
+      .catch(() => undefined); // 拿不到站名不影響登入
+  }, [navigate]);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -67,9 +79,9 @@ export const LoginPage: React.FC = () => {
           <p className="mt-2 text-sm text-on-surface-variant">
             請輸入帳號密碼登入系統
           </p>
-          {activeServer.url && (
+          {site && (
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-3 py-1 text-xs font-medium text-on-secondary-container">
-              目前伺服器：{activeServer.name}
+              {site.serverName}
             </p>
           )}
         </div>
@@ -134,6 +146,7 @@ export const LoginPage: React.FC = () => {
         </form>
 
         <div className="mt-8 border-t border-outline-variant/60 pt-6 text-center text-sm text-on-surface-variant space-y-2.5">
+          {site?.teacherSignupOpen && (
           <div>
             教師尚未註冊？{' '}
             <Link
@@ -143,6 +156,7 @@ export const LoginPage: React.FC = () => {
               建立教師帳號
             </Link>
           </div>
+          )}
           <div>
             學生持有邀請碼？{' '}
             <Link

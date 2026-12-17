@@ -1,7 +1,8 @@
 """
 assist.py — 依題型給教師的 AI 批改「建議」（不直接打分，分數由教師決定）。
 
-選擇題：先以標準答案比對（不需 AI）；AI 只補「為何選錯、該補教什麼」，AI 失敗時仍回比對結果。
+選擇題（含聽力、考試裡的選擇題）：先以標準答案比對（不需 AI）；AI 只補「為何選錯、該補教什麼」，AI 失敗時仍回比對結果。
+考試的選擇題不送 AI：題數多，會擠掉開放題的輸出長度。
 語意 / 語用 / 閱讀素養：AI 對照參考答案與題型重點，回判斷、理由與教學建議。
 """
 
@@ -16,7 +17,8 @@ from .llm_providers import ProviderRequestError, _call_provider_chat, resolve_ll
 
 logger = logging.getLogger(__name__)
 
-QUESTION_TYPES = {"MULTIPLE_CHOICE", "SEMANTIC", "PRAGMATIC", "READING"}
+QUESTION_TYPES = {"MULTIPLE_CHOICE", "SEMANTIC", "PRAGMATIC", "READING", "LISTENING", "EXAM"}
+KEYED_TYPES = {"MULTIPLE_CHOICE", "LISTENING", "EXAM"}
 
 TYPE_GUIDES = {
     "MULTIPLE_CHOICE": (
@@ -35,6 +37,13 @@ TYPE_GUIDES = {
     "READING": (
         "題型：長篇閱讀素養題。依 PISA 閱讀歷程判斷學生達到的層次：擷取訊息、統整解釋、省思評鑑；"
         "檢查是否引用文章證據支持論點。指出缺少的證據或推論跳躍，並給可操作的引導提問。"
+    ),
+    "LISTENING": (
+        "題型：英文聽力題。你聽不到音檔，只能依題目與標準/參考答案判斷；沒有參考答案時不要猜測音檔內容，請在 rationale 說明需由老師判斷。"
+        "指出可能的聽力困難（連音、近音字、數字、關鍵字、說話者態度）與練習方式。"
+    ),
+    "EXAM": (
+        "題型：考試中的非選擇題。對照參考答案與配分判斷學生是否答到重點；沒有參考答案時依題目要求判斷，並在 rationale 說明依據。"
     ),
 }
 
@@ -76,7 +85,7 @@ def _base_items(atype: str, questions: List[Dict[str, Any]], answers: Dict[str, 
         }
         if not given:
             item.update(verdict="unanswered", suggestedPoints=0, rationale="未作答")
-        elif atype == "MULTIPLE_CHOICE" and q.get("answer"):
+        elif atype in KEYED_TYPES and q.get("answer") and (atype == "MULTIPLE_CHOICE" or q.get("options")):
             correct = _letter_of(given) == _letter_of(str(q["answer"]))
             item.update(verdict="correct" if correct else "incorrect", suggestedPoints=item["maxPoints"] if correct else 0)
         items.append(item)
@@ -100,7 +109,9 @@ def _build_user_prompt(atype: str, passage: str, questions: List[Dict[str, Any]]
         lines += ["", "【文章 / 題組說明】", passage.strip()[:12000]]
     lines += ["", "【題目與學生作答】"]
     for q, item in zip(questions, items):
-        if item["verdict"] == "unanswered":
+        if q.get("passage"):
+            lines.append(f"【文章 / 大題說明】{q['passage']}")
+        if item["verdict"] == "unanswered" or (atype == "EXAM" and item["verdict"]):
             continue
         lines.append(f"題號 {item['questionId']}（滿分 {item['maxPoints']:g}）：{q.get('prompt', '')}")
         for idx, opt in enumerate(q.get("options") or []):
@@ -111,6 +122,11 @@ def _build_user_prompt(atype: str, passage: str, questions: List[Dict[str, Any]]
         if item["verdict"]:
             lines.append(f"  （系統比對：{'答對' if item['verdict'] == 'correct' else '答錯'}）")
     return "\n".join(lines)
+
+
+def needs_ai(atype: str, questions: List[Dict[str, Any]], answers: Dict[str, str]) -> bool:
+    """有沒有非靠 AI 不可的題目；沒有的話 AI 掛了也能回比對結果。"""
+    return atype != "MULTIPLE_CHOICE" and any(i["verdict"] is None for i in _base_items(atype, questions, answers))
 
 
 def assist(
@@ -126,8 +142,9 @@ def assist(
     answered = [i for i in items if i["verdict"] != "unanswered"]
     ai_used = False
     ai_error = None
+    ai_required = needs_ai(atype, questions, answers)
 
-    if answered:
+    if answered and (ai_required or atype != "EXAM"):
         try:
             cfg = resolve_llm_config(llm_config)
             raw = _call_provider_chat(cfg, SYSTEM_PROMPT, _build_user_prompt(atype, passage, questions, items), max_tokens=3000, timeout=240)
@@ -148,7 +165,7 @@ def assist(
                     except (TypeError, ValueError):
                         item["suggestedPoints"] = None
         except Exception as exc:  # noqa: BLE001 — 選擇題可退回純比對；其他題型由呼叫端轉 503
-            if atype != "MULTIPLE_CHOICE":
+            if ai_required:
                 raise
             logger.warning("assist fell back to answer key: %s", type(exc).__name__)
             reason = str(exc) if isinstance(exc, (ProviderRequestError, ValueError)) else "AI 分析時發生問題，請稍後再試。"

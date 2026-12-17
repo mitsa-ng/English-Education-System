@@ -35,6 +35,11 @@ export const discoveryApi = {
     return apiClient.get<DiscoveryInfo>('/discovery', { skipAuth: true });
   },
 
+  /** 整站資料庫備份；只有站長（第一位老師）能下載。 */
+  downloadBackup(): Promise<Blob> {
+    return apiClient.get<Blob>('/backup', { responseType: 'blob' });
+  },
+
   /**
    * Health check probe.
    */

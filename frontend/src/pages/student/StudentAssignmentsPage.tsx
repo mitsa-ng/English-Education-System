@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   assignmentsApi,
   classesApi,
@@ -8,7 +8,10 @@ import {
   submissionsApi,
 } from '@/api';
 import { useAuth } from '@/context/AuthContext';
-import { ASSIGNMENT_TYPE_LABELS, optionLetter } from '@/utils/questions';
+import { ASSIGNMENT_TYPE_LABELS } from '@/utils/questions';
+import { isMediaFile, MediaAttachment } from '@/components/common/MediaAttachment';
+import { ExamPaper, ExamStart } from '@/components/student/ExamRunner';
+import { QuestionFields } from '@/components/student/QuestionFields';
 import {
   Badge,
   Button,
@@ -51,13 +54,19 @@ interface PendingUploadFile {
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 
-export function StudentAssignmentsPage(): React.ReactElement {
+/** 我的作業；examOnly 為「大型考試」頁，只列考試。 */
+export function StudentAssignmentsPage({ examOnly = false }: { examOnly?: boolean }): React.ReactElement {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [classes, setClasses] = useState<ClassSummary[]>([]);
-  const [assignments, setAssignments] = useState<EnrichedAssignment[]>([]);
+  const [allAssignments, setAllAssignments] = useState<EnrichedAssignment[]>([]);
+  const assignments = useMemo(
+    () => allAssignments.filter((a) => (a.type === 'EXAM') === examOnly),
+    [allAssignments, examOnly],
+  );
   const [selectedClassId, setSelectedClassId] = useState<string>('ALL');
   const [submissionByAssignment, setSubmissionByAssignment] = useState<
     Record<string, SubmissionDetail>
@@ -109,7 +118,7 @@ export function StudentAssignmentsPage(): React.ReactElement {
       const assignmentResults = await Promise.allSettled(
         classList.map((cls) =>
           assignmentsApi
-            .list(cls.id, { status: 'PUBLISHED', limit: 50 })
+            .list(cls.id, { status: 'PUBLISHED', type: examOnly ? 'EXAM' : undefined, limit: 50 })
             .then((res) =>
               res.data.map((a) => ({
                 ...a,
@@ -119,20 +128,20 @@ export function StudentAssignmentsPage(): React.ReactElement {
         ),
       );
 
-      const allAssignments: EnrichedAssignment[] = [];
+      const loaded: EnrichedAssignment[] = [];
       for (const result of assignmentResults) {
         if (result.status === 'fulfilled') {
-          allAssignments.push(...result.value);
+          loaded.push(...result.value);
         }
       }
 
-      allAssignments.sort((a, b) => {
+      loaded.sort((a, b) => {
         if (!a.dueAt && !b.dueAt) return 0;
         if (!a.dueAt) return 1;
         if (!b.dueAt) return -1;
         return new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime();
       });
-      setAssignments(allAssignments);
+      setAllAssignments(loaded);
 
       const mine = await submissionsApi.listMine();
       setSubmissionByAssignment(Object.fromEntries(mine.map((s) => [s.assignmentId, s])));
@@ -143,7 +152,7 @@ export function StudentAssignmentsPage(): React.ReactElement {
     }
     // 切換伺服器或帳號時要重新載入
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeServerId, userId]);
+  }, [activeServerId, userId, examOnly]);
 
   useEffect(() => {
     void loadData();
@@ -168,10 +177,17 @@ export function StudentAssignmentsPage(): React.ReactElement {
       setConfirmIncomplete(false);
 
       try {
-        const [detail, freshSub] = await Promise.all([
-          assignmentsApi.get(assignment.id),
-          knownSub ? submissionsApi.get(knownSub.id).catch(() => knownSub) : Promise.resolve(null),
-        ]);
+        // 沒有已知提交也要再查一次：組員可能剛交，或考試已在另一台裝置開始
+        const findFresh = async (): Promise<SubmissionDetail | null> => {
+          const known =
+            knownSub ??
+            (await submissionsApi.listMine().catch(() => [])).find((s) => s.assignmentId === assignment.id);
+          if (!known) return null;
+          const fresh = submissionsApi.get(known.id);
+          // 考試一定要拿到最新的剩餘時間，失敗就讓學生重試
+          return assignment.type === 'EXAM' ? fresh : fresh.catch(() => known);
+        };
+        const [detail, freshSub] = await Promise.all([assignmentsApi.get(assignment.id), findFresh()]);
         setAssignmentDetail(detail);
         if (freshSub) {
           setCurrentSubmission(freshSub);
@@ -196,7 +212,12 @@ export function StudentAssignmentsPage(): React.ReactElement {
   // Auto-open assignment if ?assignmentId= is present in URL
   useEffect(() => {
     const targetId = searchParams.get('assignmentId');
-    if (!targetId || isLoading || assignments.length === 0) return;
+    if (!targetId || isLoading) return;
+    // 通知只帶作業編號，不知道是不是考試，由這裡轉到正確的頁面
+    if (!examOnly && allAssignments.some((a) => a.id === targetId && a.type === 'EXAM')) {
+      navigate(`/student/exams?assignmentId=${encodeURIComponent(targetId)}`, { replace: true });
+      return;
+    }
     const found = assignments.find((a) => a.id === targetId);
     if (found && activeAssignment?.id !== found.id) {
       void openAssignmentModal(found);
@@ -209,7 +230,10 @@ export function StudentAssignmentsPage(): React.ReactElement {
   }, [
     searchParams,
     isLoading,
+    allAssignments,
     assignments,
+    examOnly,
+    navigate,
     activeAssignment?.id,
     openAssignmentModal,
     setSearchParams,
@@ -324,6 +348,12 @@ export function StudentAssignmentsPage(): React.ReactElement {
     }
   };
 
+  const rememberSubmission = (submission: SubmissionDetail) => {
+    setCurrentSubmission(submission);
+    setAnswers(submission.answers ?? {});
+    setSubmissionByAssignment((prev) => ({ ...prev, [submission.assignmentId]: submission }));
+  };
+
   const handleSubmitAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeAssignment) return;
@@ -361,13 +391,10 @@ export function StudentAssignmentsPage(): React.ReactElement {
         newAttachmentIds: hasNewAttachments
           ? pendingUploads.map((u) => u.attachmentId)
           : undefined,
+        ...(assignmentDetail?.group ? { basedOn: currentSubmission?.submittedAt ?? null } : {}),
       });
 
-      setCurrentSubmission(submitted);
-      setSubmissionByAssignment((prev) => ({
-        ...prev,
-        [activeAssignment.id]: submitted,
-      }));
+      rememberSubmission(submitted);
       setPendingUploads([]);
       setActiveAssignment(null);
       toast.success(
@@ -392,6 +419,11 @@ export function StudentAssignmentsPage(): React.ReactElement {
   // Determine lock state for the currently opened assignment
   const lockReason = useMemo(() => {
     if (!activeAssignment) return null;
+    if (activeAssignment.type === 'EXAM') {
+      if (currentSubmission?.status === 'RETURNED') return '老師已經發還成績，不能再修改。';
+      if (currentSubmission) return '已經交卷，不能再修改。成績會在老師發還後公布。';
+      return getDueStatus(activeAssignment.dueAt).isOverdue ? '考試時間已經結束。' : null;
+    }
     if (currentSubmission?.status === 'RETURNED') {
       return '此作業已經由老師發還定案，無法再次修改或重新提交。';
     }
@@ -408,6 +440,11 @@ export function StudentAssignmentsPage(): React.ReactElement {
   }, [activeAssignment, currentSubmission]);
 
   const isLocked = Boolean(lockReason);
+  const isExam = activeAssignment?.type === 'EXAM';
+  const isTakingExam = isExam && currentSubmission?.status === 'IN_PROGRESS';
+  const teacherFiles = assignmentDetail?.attachments ?? [];
+  const mediaFiles = teacherFiles.filter((a) => isMediaFile(a.filename));
+  const otherFiles = teacherFiles.filter((a) => !isMediaFile(a.filename));
   const wordCount = countEnglishWords(essayContent);
 
   return (
@@ -417,17 +454,20 @@ export function StudentAssignmentsPage(): React.ReactElement {
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-xs font-semibold tracking-wide text-primary">
-              班級與作業中心
+              {examOnly ? '限時作答' : '班級與作業中心'}
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-on-surface sm:text-3xl">
-              我的作業與班級
+              {examOnly ? '大型考試' : '我的作業與班級'}
             </h1>
             <p className="mt-1.5 text-sm text-on-surface-variant">
-              輸入邀請碼加入新班級，線上撰寫英語作文或上傳附件檔案。截止前可隨時重新提交更新版本。
+              {examOnly
+                ? '進入考試後會先看到規則與時間，按下「開始作答」才開始計時。'
+                : '輸入邀請碼加入新班級，線上撰寫英語作文或上傳附件檔案。截止前可隨時重新提交更新版本。'}
             </p>
           </div>
 
           {/* Join Class via Invite Code */}
+          {!examOnly && (
           <form
             onSubmit={(e) => void handleJoinClass(e)}
             className="w-full rounded-[20px] border border-outline-variant bg-surface-container p-4 lg:max-w-md"
@@ -470,6 +510,7 @@ export function StudentAssignmentsPage(): React.ReactElement {
               </p>
             )}
           </form>
+          )}
         </div>
       </section>
 
@@ -481,7 +522,7 @@ export function StudentAssignmentsPage(): React.ReactElement {
         </div>
       ) : error ? (
         <ErrorState
-          title="無法載入作業清單"
+          title={examOnly ? '無法載入考試清單' : '無法載入作業清單'}
           message={error}
           onRetry={() => void loadData()}
           retryText="重新載入"
@@ -489,7 +530,11 @@ export function StudentAssignmentsPage(): React.ReactElement {
       ) : classes.length === 0 ? (
         <EmptyState
           title="尚未加入任何班級"
-          description="請向英語老師取得 8 碼班級邀請碼 (XXXX-XXXX)，在上方欄位輸入後即可檢視該班級的所有發布作業。"
+          description={
+            examOnly
+              ? '到「我的作業」輸入老師給的邀請碼加入班級後，就能在這裡看到考試。'
+              : '請向英語老師取得 8 碼班級邀請碼 (XXXX-XXXX)，在上方欄位輸入後即可檢視該班級的所有發布作業。'
+          }
         />
       ) : (
         <>
@@ -558,8 +603,12 @@ export function StudentAssignmentsPage(): React.ReactElement {
           {/* Assignments List */}
           {filteredAssignments.length === 0 ? (
             <EmptyState
-              title="此班級目前沒有已發布的作業"
-              description="老師發布新作業後會自動顯示在此清單，您也可以切換檢視其他班級。"
+              title={examOnly ? '目前沒有考試' : '此班級目前沒有已發布的作業'}
+              description={
+                examOnly
+                  ? '老師發布考試後會顯示在這裡。考完的成績請到「提交紀錄」查看。'
+                  : '老師發布新作業後會自動顯示在此清單，您也可以切換檢視其他班級。'
+              }
               actionText={selectedClassId !== 'ALL' ? '檢視全部班級' : undefined}
               onAction={
                 selectedClassId !== 'ALL'
@@ -572,11 +621,14 @@ export function StudentAssignmentsPage(): React.ReactElement {
               {filteredAssignments.map((assignment) => {
                 const due = getDueStatus(assignment.dueAt);
                 const sub = submissionByAssignment[assignment.id];
+                // 有延長時間的學生，過了考試結束時間仍可繼續作答
                 const isItemLocked =
-                  due.isOverdue ||
-                  assignment.status === 'CLOSED' ||
-                  sub?.status === 'GRADED' ||
-                  sub?.status === 'RETURNED';
+                  sub?.status !== 'IN_PROGRESS' &&
+                  (due.isOverdue ||
+                    assignment.status === 'CLOSED' ||
+                    sub?.status === 'GRADED' ||
+                    sub?.status === 'RETURNED' ||
+                    (assignment.type === 'EXAM' && Boolean(sub)));
 
                 return (
                   <Card
@@ -601,14 +653,18 @@ export function StudentAssignmentsPage(): React.ReactElement {
                         {assignment.title}
                       </CardTitle>
                       <CardDescription>
-                        截止時間：{formatDateTime(assignment.dueAt)}
+                        {examOnly ? '結束時間' : '截止時間'}：{formatDateTime(assignment.dueAt)}
+                        {examOnly && assignment.opensAt && `，開始時間：${formatDateTime(assignment.opensAt)}`}
+                        {examOnly && assignment.durationMinutes && `，作答時間：${assignment.durationMinutes} 分鐘`}
                       </CardDescription>
                     </CardHeader>
 
                     <CardContent className="pt-2">
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/60 pt-3.5">
                         <div className="text-xs text-on-surface-variant">
-                          {sub ? (
+                          {sub?.status === 'IN_PROGRESS' ? (
+                            <span>考試計時中，尚未交卷</span>
+                          ) : sub ? (
                             <span>
                               最近提交：{formatDateTime(sub.submittedAt)}
                               {sub.grade !== null && sub.grade !== undefined
@@ -626,10 +682,16 @@ export function StudentAssignmentsPage(): React.ReactElement {
                           className="min-h-[44px]"
                         >
                           {isItemLocked
-                            ? '檢視作業'
-                            : sub
-                              ? '重新提交 / 編輯'
-                              : '撰寫並提交'}
+                            ? examOnly
+                              ? '檢視考試'
+                              : '檢視作業'
+                            : assignment.type === 'EXAM'
+                              ? sub
+                                ? '繼續作答'
+                                : '進入考試'
+                              : sub
+                                ? '重新提交 / 編輯'
+                                : '撰寫並提交'}
                         </Button>
                       </div>
                     </CardContent>
@@ -648,21 +710,40 @@ export function StudentAssignmentsPage(): React.ReactElement {
         title={activeAssignment?.title ?? '作業詳情'}
         description={
           activeAssignment
-            ? `${activeAssignment.className} / 截止時間：${formatDateTime(activeAssignment.dueAt)}`
+            ? `${activeAssignment.className} / ${examOnly ? '結束' : '截止'}時間：${formatDateTime(activeAssignment.dueAt)}`
             : undefined
         }
         size="xl"
+        closeOnBackdropClick={!isTakingExam}
       >
         {isLoadingDetail ? (
           <LoadingCard rows={4} />
         ) : detailError ? (
           <ErrorState
-            title="無法載入作業內容"
+            title={examOnly ? '無法載入考試內容' : '無法載入作業內容'}
             message={detailError}
             onRetry={() =>
               activeAssignment ? void openAssignmentModal(activeAssignment) : undefined
             }
             retryText="重試"
+          />
+        ) : isTakingExam && assignmentDetail && currentSubmission ? (
+          <ExamPaper
+            key={currentSubmission.id}
+            detail={assignmentDetail}
+            submission={currentSubmission}
+            onFinished={(submission) => {
+              rememberSubmission(submission);
+              toast.success('已經交卷');
+            }}
+          />
+        ) : isExam && !currentSubmission && !isLocked && assignmentDetail ? (
+          <ExamStart
+            assignment={assignmentDetail}
+            onStarted={(submission, detail) => {
+              setAssignmentDetail(detail);
+              rememberSubmission(submission);
+            }}
           />
         ) : (
           <div className="space-y-5">
@@ -705,23 +786,38 @@ export function StudentAssignmentsPage(): React.ReactElement {
               </div>
             )}
 
-            {/* Assignment Instructions */}
+            {assignmentDetail?.group && (
+              <p className="rounded-2xl bg-secondary-container p-4 text-sm leading-relaxed text-on-secondary-container">
+                <span className="font-semibold">{assignmentDetail.group.name}</span>：
+                {assignmentDetail.group.members.join('、')}。整組共用一份作業，任何一位組員都可以繳交或修改。
+              </p>
+            )}
+
+            {/* 沒考的考試拿不到說明內容，不能說成老師沒寫 */}
+            {!(isExam && !currentSubmission) && (
             <div className="rounded-2xl border border-outline-variant/70 bg-surface-container p-4">
               <h3 className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">
-                作業說明
+                {examOnly ? '考試說明' : '作業說明'}
               </h3>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-on-surface">
                 {assignmentDetail?.description?.trim() || '老師未提供額外文字說明。'}
               </p>
 
-              {assignmentDetail?.attachments &&
-                assignmentDetail.attachments.length > 0 && (
+              {mediaFiles.length > 0 && (
+                <div className="mt-4 space-y-2 border-t border-outline-variant/70 pt-3">
+                  {mediaFiles.map((att) => (
+                    <MediaAttachment key={att.id} attachment={att} />
+                  ))}
+                </div>
+              )}
+
+              {otherFiles.length > 0 && (
                   <div className="mt-4 border-t border-outline-variant/70 pt-3">
                     <p className="text-xs font-semibold text-on-surface-variant">
                       老師附件
                     </p>
                     <ul className="mt-2 space-y-2">
-                      {assignmentDetail.attachments.map((att) => (
+                      {otherFiles.map((att) => (
                         <li
                           key={att.id}
                           className="flex items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2 text-xs"
@@ -746,6 +842,7 @@ export function StudentAssignmentsPage(): React.ReactElement {
                   </div>
                 )}
             </div>
+            )}
 
             {/* Submission Form */}
             <form
@@ -753,62 +850,16 @@ export function StudentAssignmentsPage(): React.ReactElement {
               className="space-y-4"
             >
               {assignmentDetail?.questions && assignmentDetail.questions.length > 0 ? (
-                <ol className="space-y-4">
-                  {assignmentDetail.questions.map((q, qi) => (
-                    <li
-                      key={q.id}
-                      className="rounded-2xl border border-outline-variant/70 bg-surface-container p-4"
-                    >
-                      <fieldset disabled={isLocked || isSubmitting}>
-                        <legend className="whitespace-pre-wrap text-sm font-semibold text-on-surface">
-                          {qi + 1}. {q.prompt}
-                          {q.points !== undefined && (
-                            <span className="ml-2 text-xs font-normal text-on-surface-variant">
-                              （{q.points} 分）
-                            </span>
-                          )}
-                        </legend>
-                        {q.options && q.options.length > 0 ? (
-                          <div className="mt-2 space-y-1">
-                            {q.options.map((opt, oi) => (
-                              <label
-                                key={oi}
-                                className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl px-2 text-sm text-on-surface hover:bg-surface"
-                              >
-                                <input
-                                  type="radio"
-                                  name={`answer-${q.id}`}
-                                  value={optionLetter(oi)}
-                                  checked={answers[q.id] === optionLetter(oi)}
-                                  onChange={() => {
-                                    setAnswers((prev) => ({ ...prev, [q.id]: optionLetter(oi) }));
-                                    if (submitError) setSubmitError(null);
-                                  }}
-                                  className="h-4 w-4 text-primary focus:ring-primary"
-                                />
-                                <span>
-                                  {optionLetter(oi)}. {opt}
-                                </span>
-                              </label>
-                            ))}
-                          </div>
-                        ) : (
-                          <textarea
-                            aria-label={`第 ${qi + 1} 題作答`}
-                            rows={3}
-                            value={answers[q.id] ?? ''}
-                            onChange={(e) => {
-                              setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }));
-                              if (submitError) setSubmitError(null);
-                            }}
-                            className="mt-2 w-full rounded-xl border border-outline-variant bg-surface p-3 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:bg-surface-container-high"
-                          />
-                        )}
-                      </fieldset>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
+                <QuestionFields
+                  questions={assignmentDetail.questions}
+                  answers={answers}
+                  disabled={isLocked || isSubmitting}
+                  onAnswer={(id, value) => {
+                    setAnswers((prev) => ({ ...prev, [id]: value }));
+                    if (submitError) setSubmitError(null);
+                  }}
+                />
+              ) : isExam ? null : (
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <label

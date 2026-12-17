@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -223,6 +224,45 @@ describe('Auth e2e (supertest)', () => {
         .expect(410);
 
       expect(res.body.error.code).toBe('AUTH_INVITE_CODE_INVALID');
+    });
+  });
+
+  it('同一帳號連續猜錯 10 次後暫停，帳號存不存在都一樣', async () => {
+    const attempt = () =>
+      request(app.getHttpServer()).post('/v1/auth/login').send({ username: `guess_${runId}`, password: 'wrong-pass-1' });
+    for (let i = 0; i < 10; i += 1) await attempt().expect(401);
+    const res = await attempt().expect(429);
+    expect(res.body.error.code).toBe('AUTH_TOO_MANY_ATTEMPTS');
+  });
+
+  describe('一站一位老師（ALLOW_TEACHER_SIGNUP=false）', () => {
+    it('已有老師後不能再註冊老師；discovery 可跨網域讀、其他端點不行', async () => {
+      const single = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(ConfigService)
+        .useFactory({
+          factory: () => {
+            const real = app.get(ConfigService);
+            return { get: (key: string) => (key === 'ALLOW_TEACHER_SIGNUP' ? false : real.get(key)) };
+          },
+        })
+        .compile();
+      const site = single.createNestApplication();
+      configureApp(site);
+      await site.listen(0, '127.0.0.1');
+      try {
+        const blocked = await request(site.getHttpServer())
+          .post('/v1/auth/register')
+          .send({ email: `second_${runId}@test.dev`, password, name: '第二位' })
+          .expect(403);
+        expect(blocked.body.error.message).toContain('已經有老師');
+        const info = await request(site.getHttpServer()).get('/v1/discovery').set('Origin', 'https://b.example').expect(200);
+        expect(info.body).toMatchObject({ needsSetup: false, teacherSignupOpen: false });
+        expect(info.headers['access-control-allow-origin']).toBe('*');
+        const other = await request(site.getHttpServer()).post('/v1/auth/refresh').set('Origin', 'https://b.example');
+        expect(other.headers['access-control-allow-origin']).toBeUndefined();
+      } finally {
+        await site.close();
+      }
     });
   });
 });

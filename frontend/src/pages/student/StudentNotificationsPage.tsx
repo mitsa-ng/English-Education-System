@@ -147,7 +147,7 @@ export function StudentNotificationsPage(): React.ReactElement {
     if (typeof assignmentId === 'string' && assignmentId) {
       return {
         to: `/student/assignments?assignmentId=${encodeURIComponent(assignmentId)}`,
-        label: '前往作業',
+        label: '前往查看',
       };
     }
     if (notif.type === 'GRADE_PUBLISHED') {

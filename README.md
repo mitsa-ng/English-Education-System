@@ -6,8 +6,81 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
+**先看看：**[專案介紹網頁](https://mitsa-ng.github.io/English-Education-System/) · [介面](#介面) · [案例示例](#案例示例) · [範例檔](#範例檔)<br>
 **我是老師：**[用免費雲端架站](#用免費雲端架站) · [交給 AI 智能體幫我架](#交給-ai-智能體) · [用自己的電腦架站](deploy/README.md)<br>
 **我是開發者：**[從原始碼部署](#從原始碼部署開發者) · [架構](#架構概覽)
+
+## 介面
+
+以下都是系統的實際畫面。班級、人名和成績是為了示範編的。
+
+![教師首頁：班級、學生、作業與待批改數量](docs/images/dashboard.webp)
+
+| 大型考試：誰還沒考、誰交卷了 | 成績簿：依比重自動算總分 |
+|---|---|
+| ![大型考試頁](docs/images/exams.webp) | ![成績簿](docs/images/gradebook.webp) |
+
+學生用手機就能考試、看成績和評語：
+
+<p>
+  <img src="docs/images/phone-exam-rules.webp" alt="手機上的考試說明" width="30%">
+  <img src="docs/images/phone-exam.webp" alt="手機上的作答畫面" width="30%">
+  <img src="docs/images/phone-feedback.webp" alt="手機上的批改結果與評語" width="30%">
+</p>
+
+## 案例示例
+
+用虛構的「八年三班」示範。
+
+### 段考：Word 考卷變成線上考試
+
+1. 在「大型考試」按「新增考試」，上傳 Word 檔。系統讀出題目、選項、答案和配分，老師對照原檔檢查。
+2. 設定開放時間和 45 分鐘作答時間，發布給全班。閱讀較慢的學生，用「個別延長時間」多給 20 分鐘。
+3. 收卷後選擇題自動計分，老師只改問答題，再一次發還全班。
+
+<img src="docs/images/exam-form.webp" alt="上傳 Word 考卷後，逐題列出選項數、答案和配分" width="60%">
+
+### 作文：先讓 AI 圈出錯誤，老師專心寫評語
+
+1. 在「批改工作區」選一位學生，按「執行 AI 分析」。錯誤會標在原文上，旁邊逐條列出建議。
+2. 老師對照原文檢查。AI 會漏掉，也會看錯，分數由老師決定。
+3. 寫好評語，按「發還給學生」。
+
+![批改工作區：左邊是作文，右邊是評分與 AI 列出的錯誤](docs/images/grading.webp)
+
+### 公告：說一句話，AI 寫好放進表單
+
+1. 在「AI 助教」說要公告什麼，例如考試範圍、時間和要帶的東西。不滿意就繼續說要怎麼改。
+2. 按「放進『公告』」，標題和內容會填好在公告表單裡。作業、考試、教材說明和評語也能這樣用。
+3. 老師檢查、修改，再自己按發布。AI 出的題目一定要自己檢查，尤其是答案和配分。
+
+![AI 助教對話，回覆上方有「放進公告」按鈕](docs/images/ai-chat.webp)
+
+上面兩個 AI 案例要先在「AI 服務設定」連結一個 AI 服務。不連結也能出題、考試、自動計分和登記成績。
+
+## 範例檔
+
+題目加題號，選項寫 (A) (B)，答案和配分各寫一行，上傳後就能讀成題目：
+
+```text
+1. She ____ to school by bus every day.
+(A) go (B) goes (C) going (D) gone
+答案: B
+配分: 10
+```
+
+每種類型都有一份可以直接上傳的範例：
+
+| 類型 | Word | 文字檔 |
+|---|---|---|
+| 大型考試 | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/exam-sample.docx) | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/exam-sample.txt) |
+| 英文作文 | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/essay-sample.docx) | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/essay-sample.txt) |
+| 選擇題 | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/multiple_choice-sample.docx) | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/multiple_choice-sample.txt) |
+| 閱讀素養題 | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/reading-sample.docx) | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/reading-sample.txt) |
+| 聽力作業 | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/listening-sample.docx) | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/listening-sample.txt) |
+| 語意題 | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/semantic-sample.docx) | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/semantic-sample.txt) |
+| 語用題 | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/pragmatic-sample.docx) | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/pragmatic-sample.txt) |
+| 一般作業 | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/general-sample.docx) | [下載](https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/general-sample.txt) |
 
 ## 用免費雲端架站
 
@@ -248,3 +321,5 @@ NestJS（TypeScript）· Vite + React + PWA · PostgreSQL 16 + Prisma · MinIO �
 ## 致謝
 
 作文批改核心引擎來自競賽專題 [Project-EAT](https://github.com/mitsa-ng/Project-EAT)（AI English Essay Annotation Tool）。
+
+感謝點造創意股份有限公司 張庭嘉贊助。

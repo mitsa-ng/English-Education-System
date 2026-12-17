@@ -7,16 +7,19 @@ const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const isApi = (path: string): boolean => /^\/(v1|docs)(\/|$)/.test(path);
 
 /** 把瀏覽器的上傳原樣轉給儲存空間；網址已帶簽章，這裡不另外授權。 */
-function forwardUpload(target: URL, req: IncomingMessage, res: ServerResponse): void {
+function forwardUpload(storage: URL, path: string, req: IncomingMessage, res: ServerResponse): void {
   const length = Number(req.headers['content-length']);
   if (!(length > 0 && length <= MAX_UPLOAD_BYTES)) {
     res.writeHead(413).end();
     return;
   }
-  const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
+  const send = storage.protocol === 'https:' ? httpsRequest : httpRequest;
   const upstream = send(
-    target,
     {
+      // 主機只從設定來，不用請求裡的
+      hostname: storage.hostname,
+      port: storage.port,
+      path,
       method: 'PUT',
       headers: {
         'content-length': length,
@@ -47,7 +50,7 @@ export function serveWeb(app: NestExpressApplication, root: string, storageEndpo
       // 解析後再檢查：網址可能帶 .. 或整個換成別的主機
       const target = URL.canParse(req.originalUrl, storage.origin) && new URL(req.originalUrl, storage.origin);
       if (target && target.origin === storage.origin && target.pathname.startsWith(uploadPath)) {
-        return forwardUpload(target, req, res);
+        return forwardUpload(storage, target.pathname + target.search, req, res);
       }
       return next();
     }

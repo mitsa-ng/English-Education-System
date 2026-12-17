@@ -16,6 +16,7 @@ import { AnalysisModule } from './modules/analysis/analysis.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { AnnouncementsModule } from './modules/announcements/announcements.module';
 import { AssignmentsModule } from './modules/assignments/assignments.module';
+import { BackupModule } from './modules/backup/backup.module';
 import { ClassesModule } from './modules/classes/classes.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { FilesModule } from './modules/files/files.module';
@@ -72,6 +73,7 @@ import { UsersModule } from './modules/users/users.module';
     NotificationsModule,
     AnalyticsModule,
     DiscoveryModule,
+    BackupModule,
   ],
   providers: [
     // 註冊順序即執行順序：先驗 JWT（含 @Public 放行），再驗 @Roles

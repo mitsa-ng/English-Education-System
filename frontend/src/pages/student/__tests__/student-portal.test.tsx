@@ -3,7 +3,7 @@ import { ApiError } from '@/api/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@/components/common';
 import type {
   AnalysisResultDetail,
@@ -348,7 +348,7 @@ describe('ServerManagerPage', () => {
 
     renderWithProviders(<ServerManagerPage />);
 
-    expect(screen.getByText('各伺服器憑證完全隔離')).toBeInTheDocument();
+    expect(screen.getByText('每個站的帳號分開')).toBeInTheDocument();
     expect(screen.getByText('本地驗收站')).toBeInTheDocument();
 
     const urlInput = screen.getByLabelText('伺服器網址 (URL)');
@@ -505,6 +505,44 @@ describe('StudentAssignmentsPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText('英語作文內容')).toBeDisabled();
     expect(screen.queryByRole('button', { name: '確認提交作業' })).not.toBeInTheDocument();
+  });
+});
+
+describe('大型考試頁', () => {
+  it('作業頁不列考試；從通知點進來的考試會轉到大型考試頁並打開', async () => {
+    const exam: AssignmentSummary = { ...SAMPLE_ASSIGNMENT, id: 'exam-1', title: '第二次段考', type: 'EXAM' };
+    const all = [SAMPLE_ASSIGNMENT, exam];
+    mockApis.classesApi.list.mockResolvedValue({
+      data: [SAMPLE_CLASS],
+      pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+    });
+    mockApis.assignmentsApi.list.mockImplementation(async (_id: string, query: { type?: string }) => ({
+      data: all.filter((a) => !query.type || a.type === query.type),
+      pagination: { page: 1, limit: 50, total: 2, totalPages: 1 },
+    }));
+    mockApis.assignmentsApi.get.mockResolvedValue({ ...exam, questions: null } satisfies AssignmentDetail);
+    const open = (url: string) =>
+      render(
+        <MemoryRouter initialEntries={[url]}>
+          <ToastProvider>
+            <Routes>
+              <Route path="/student/assignments" element={<StudentAssignmentsPage key="assignments" />} />
+              <Route path="/student/exams" element={<StudentAssignmentsPage key="exams" examOnly />} />
+            </Routes>
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+
+    const list = open('/student/assignments');
+    expect(await screen.findByText(SAMPLE_ASSIGNMENT.title)).toBeInTheDocument();
+    expect(screen.queryByText('第二次段考')).not.toBeInTheDocument();
+    list.unmount();
+
+    open('/student/assignments?assignmentId=exam-1');
+    expect(await screen.findByRole('button', { name: '開始作答' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '大型考試' })).toBeInTheDocument();
+    expect(screen.queryByText(SAMPLE_ASSIGNMENT.title)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('透過班級邀請碼加入班級')).not.toBeInTheDocument();
   });
 });
 

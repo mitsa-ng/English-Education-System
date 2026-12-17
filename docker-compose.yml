@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devpassword}
       POSTGRES_DB: ees
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432" # 只給本機開發用，不對外
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,8 +26,8 @@ services:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - miniodata:/data
     healthcheck:
@@ -75,7 +75,8 @@ services:
       JWT_ACCESS_TTL_MINUTES: ${JWT_ACCESS_TTL_MINUTES:-15}
       REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      SERVER_NAME: ${SERVER_NAME:-我的英語教室}
+      SERVER_NAME: ${SERVER_NAME:-}
+      ALLOW_TEACHER_SIGNUP: ${ALLOW_TEACHER_SIGNUP:-false}
       TEACHER_NAME: ${TEACHER_NAME:-}
       SCHOOL: ${SCHOOL:-}
       SERVER_DESCRIPTION: ${SERVER_DESCRIPTION:-}
@@ -89,7 +90,7 @@ services:
       ANALYZER_URL: http://analyzer:8000
       ANALYZER_INTERNAL_TOKEN: ${ANALYZER_INTERNAL_TOKEN:-dev-internal-token}
     ports:
-      - "${BACKEND_PORT:-3000}:3000"
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
     command: sh -c "([ -x ./node_modules/.bin/prisma ] && timeout 15 ./node_modules/.bin/prisma migrate deploy || true) && exec node dist/main.js"
 
   caddy:
@@ -102,7 +103,6 @@ services:
       - "${HTTPS_PORT:-443}:443"
       - "${DEV_PORT:-8080}:8080"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

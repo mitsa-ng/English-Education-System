@@ -3,11 +3,16 @@ import { PrismaService } from '../../infrastructure/database/prisma.module';
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { ExamCollector } from '../assignments/exam-collector';
+import { submissionsOf } from '../submissions/own-submission';
 import { descriptive, interpretCohensD, pairedTTest } from './stats';
 
 @Injectable()
 export class AnalyticsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly exams: ExamCollector,
+  ) {}
 
   /** 學習歷程與進步趨勢：錯誤類別時間序列 + 分數趨勢（data-model.md §6）。 */
   async getStudentProgress(user: AuthenticatedUser, studentId: string, since?: string) {
@@ -31,7 +36,7 @@ export class AnalyticsService {
     const analyses = await this.prisma.analysisResult.findMany({
       where: {
         status: 'COMPLETED',
-        submission: { studentId },
+        submission: submissionsOf({ id: studentId }),
         ...(sinceDate ? { createdAt: { gte: sinceDate } } : {}),
       },
       orderBy: { createdAt: 'asc' },
@@ -58,7 +63,7 @@ export class AnalyticsService {
     // 分數趨勢（已評分提交）
     const graded = await this.prisma.submission.findMany({
       where: {
-        studentId,
+        ...submissionsOf({ id: studentId }),
         grade: { not: null },
         ...(user.role === 'STUDENT' ? { status: 'RETURNED' as const } : {}),
         ...(sinceDate ? { gradedAt: { gte: sinceDate } } : {}),
@@ -131,18 +136,23 @@ export class AnalyticsService {
       });
     }
 
+    await this.exams.collectExpired({ assignmentId: { in: [preAssignmentId, postAssignmentId] } });
     const submissions = await this.prisma.submission.findMany({
       where: { assignmentId: { in: [preAssignmentId, postAssignmentId] }, grade: { not: null } },
-      select: { studentId: true, assignmentId: true, grade: true },
+      select: {
+        studentId: true,
+        assignmentId: true,
+        grade: true,
+        group: { select: { members: { select: { studentId: true } } } },
+      },
     });
     const pre = new Map<string, number>();
     const post = new Map<string, number>();
     for (const s of submissions) {
       const score = Number(s.grade);
-      if (s.assignmentId === preAssignmentId) {
-        pre.set(s.studentId, score);
-      } else {
-        post.set(s.studentId, score);
+      const scores = s.assignmentId === preAssignmentId ? pre : post;
+      for (const { studentId } of s.group?.members ?? [s]) {
+        scores.set(studentId, score);
       }
     }
 

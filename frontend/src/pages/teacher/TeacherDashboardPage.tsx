@@ -7,12 +7,14 @@ import {
   Megaphone,
   Plus,
   RefreshCw,
+  Timer,
   Users,
   ArrowRight,
   Clock,
+  Download,
   FileText,
 } from 'lucide-react';
-import { assignmentsApi, classesApi } from '@/api';
+import { assignmentsApi, classesApi, discoveryApi } from '@/api';
 import { useAuth } from '@/context/AuthContext';
 import {
   Badge,
@@ -26,8 +28,9 @@ import {
   ErrorState,
   LoadingCard,
   LoadingTable,
+  useToast,
 } from '@/components/common';
-import { formatDateTime, getErrorMessage } from '@/components/teacher/teacherUtils';
+import { downloadBlob, formatDateTime, getErrorMessage } from '@/components/teacher/teacherUtils';
 import type { AssignmentSummary, ClassSummary } from '@/types/api';
 import { ASSIGNMENT_TYPE_LABELS } from '@/utils/questions';
 
@@ -46,6 +49,7 @@ interface DashboardStats {
 export function TeacherDashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [classes, setClasses] = useState<ClassSummary[]>([]);
   const [recentAssignments, setRecentAssignments] = useState<EnrichedAssignment[]>([]);
@@ -57,6 +61,8 @@ export function TeacherDashboardPage() {
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [canBackup, setCanBackup] = useState<boolean>(false);
+  const [isBackingUp, setIsBackingUp] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async (isManualRefresh = false) => {
@@ -117,7 +123,7 @@ export function TeacherDashboardPage() {
       setStats({
         activeClassCount: classPage.pagination?.total ?? activeClasses.length,
         totalStudentCount,
-        recentAssignmentCount: allAssignments.length,
+        recentAssignmentCount: allAssignments.filter((a) => a.type !== 'EXAM').length,
         pendingGradingTotal,
       });
     } catch (err) {
@@ -131,6 +137,26 @@ export function TeacherDashboardPage() {
   useEffect(() => {
     void loadDashboard(false);
   }, [loadDashboard]);
+
+  useEffect(() => {
+    discoveryApi
+      .getDiscoveryInfo()
+      .then((info) => setCanBackup(info.features?.includes('backup') ?? false))
+      .catch(() => setCanBackup(false));
+  }, []);
+
+  const handleBackup = async () => {
+    setIsBackingUp(true);
+    try {
+      const blob = await discoveryApi.downloadBackup();
+      downloadBlob(blob, `英語教室備份-${new Date().toLocaleDateString('sv')}.dump`);
+      toast.success('備份已下載。裡面有全班資料，請收好，不要傳給別人');
+    } catch (err) {
+      toast.error(getErrorMessage(err, '備份沒有完成，請稍後再試'));
+    } finally {
+      setIsBackingUp(false);
+    }
+  };
 
   const quickNavItems = [
     {
@@ -146,6 +172,13 @@ export function TeacherDashboardPage() {
       to: '/teacher/assignments',
       icon: BookOpen,
       accent: 'bg-secondary-container text-on-secondary-container border-secondary/20',
+    },
+    {
+      title: '大型考試',
+      description: '限時作答、自動收卷與計分，可設個別延長時間並複製到多個班級',
+      to: '/teacher/exams',
+      icon: Timer,
+      accent: 'bg-primary-container text-on-primary-container border-primary/20',
     },
     {
       title: '批改工作區',
@@ -184,6 +217,16 @@ export function TeacherDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {canBackup && (
+            <Button
+              variant="outline"
+              onClick={() => void handleBackup()}
+              isLoading={isBackingUp}
+              leftIcon={<Download className="w-4 h-4" aria-hidden="true" />}
+            >
+              下載備份
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={() => void loadDashboard(true)}
@@ -364,9 +407,9 @@ export function TeacherDashboardPage() {
           <Card className="lg:col-span-8">
             <CardHeader bordered className="flex flex-row items-center justify-between gap-3">
               <div>
-                <CardTitle>近期作業與批改狀態</CardTitle>
+                <CardTitle>近期作業與考試</CardTitle>
                 <CardDescription>
-                  快速檢視各班最新發布的作業與待批改份數
+                  快速檢視各班最新的作業、考試與待批改份數
                 </CardDescription>
               </div>
               <Link

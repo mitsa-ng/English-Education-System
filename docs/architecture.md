@@ -82,16 +82,18 @@ GET /v1/discovery
 
 學生新增伺服器時，App 呼叫此端點：2 秒 timeout，回應通過 schema 驗證即視為可用，顯示 `serverName` 供確認。
 
-### 4.2 多站資料模型（學生端 App 本地）
+### 4.2 切換站點＝前往那個站（2026-12-17 改）
 
-```
-servers: [{ serverId(url), displayName, apiVersion, addedAt }]
-credentials: { [url]: { accessToken, refreshToken, userId, expiresAt } }
-```
+原設計由 App 切換 base URL 直接呼叫別站的 API，實測瀏覽器會擋（跨網域），登入 cookie 也不會跨站送出。若改成每站開放任意來源帶 cookie，惡意網頁就能借用登入狀態，且 Safari 預設阻擋第三方 cookie。因此：
 
-- 每個伺服器的 token 分開儲存，切換伺服器即切換 base URL + token 組合。
-- App 端**不快取業務資料**（作業、成績一律即時拉取），避免多站資料一致性問題。
-- 路徑統一為 `/v1/*`。原規劃書 4.2 節的 `/api/v1/discovery` 與第 7 節 API 表不一致，**定稿採 `/v1/*`**，caddy 將 `/v1/api/*` 轉發 backend 時剝除前綴（見部署節）。
+- 每個站都提供同一套前端。切換時瀏覽器前往 `https://對方站/#stations=[其他站網址]`，登入狀態留在各自網域。
+- 站點清單存在各網域的 localStorage，只有網址會透過 `#` 帶過去（不會送到伺服器），名稱由各站的 discovery 取得。帶入的清單只收 http/https 來源。
+- 只有 `GET /v1/discovery` 開放跨網域讀取，內容全部公開、不帶登入狀態。
+- 限制：https 的站不能驗證 http 的站（瀏覽器的混合內容規則）。
+
+### 4.2.1 一站一位老師
+
+第一位註冊的老師就是站長，之後關閉老師註冊（`ALLOW_TEACHER_SIGNUP=true` 可重新開放，供學校共用一站）。`SERVER_NAME` 留空時，站名為「站長姓名＋的英語教室」。
 
 ### 4.3 中央目錄（未實作，預留）
 
@@ -110,6 +112,16 @@ credentials: { [url]: { accessToken, refreshToken, userId, expiresAt } }
 
 - `frontend-teacher` 與 `frontend-student` 建置產物為靜態檔，直接放進 caddy 容器（`/teacher`、`/student` 兩個路徑，或由 `.env` 選擇單一合併 app）。**定稿：單一合併 app，登入後依角色顯示教師或學生介面**——降低自架者設定負擔，多站學生模式本來就需要同一份前端。
 - `.env` 必要變數：`DOMAIN`、`POSTGRES_PASSWORD`、`JWT_SECRET`、`MINIO_ROOT_*`、`OLLAMA_URL`（預設 `http://ollama:11434`）、`ANALYZER_URL`（預設 `http://analyzer:8000`）。
+
+### 5.1 單一服務（免費雲端）
+
+`deploy/standalone/Dockerfile` 把前端、backend、analyzer 放進一個容器，資料庫與檔案用外部服務（Supabase）。與 compose 版的差異：
+
+- backend 以 `WEB_ROOT` 直接提供網頁，並把上傳轉給儲存空間（Supabase 的 S3 端點不支援瀏覽器跨網域上傳）；下載用簽章網址直接連儲存空間。
+- 資料表放在 `ees` schema，不放 `public`，因為 Supabase 會把 `public` 公開成 API。
+- 沒有 OCR（記憶體 512 MB）；`BCRYPT_ROUNDS=10`，因為 0.1 CPU 下 12 會讓全班登入等將近 3 分鐘。
+- 沒有排程備份，站長從首頁下載（`GET /v1/backup`，僅資料庫）。
+- 附件的存放路徑只用英數（`newAttachmentKey`），原檔名存在資料庫，下載時以 `Content-Disposition` 帶回。
 
 ## 6. 認證與權限
 

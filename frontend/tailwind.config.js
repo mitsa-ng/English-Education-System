@@ -1,3 +1,15 @@
+// 色票是 CSS 變數，Tailwind 無法自己加透明度：border-xxx/60 不會產生樣式，會退回淺灰預設色（深色模式看起來是白框）。
+// 只套用在框線與外框；背景與文字若一起生效，既有畫面的對比會改變。
+const withOpacity = (color) =>
+  typeof color === 'string'
+    ? color.startsWith('var(')
+      ? ({ opacityValue }) =>
+          opacityValue === undefined
+            ? color
+            : `color-mix(in srgb, ${color} calc(${opacityValue} * 100%), transparent)`
+      : color
+    : Object.fromEntries(Object.entries(color).map(([name, value]) => [name, withOpacity(value)]));
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
@@ -7,6 +19,11 @@ export default {
   ],
   theme: {
     extend: {
+      borderColor: ({ theme }) => ({
+        ...withOpacity(theme('colors')),
+        DEFAULT: 'var(--md-sys-color-outline-variant)',
+      }),
+      ringColor: ({ theme }) => withOpacity(theme('colors')),
       colors: {
         // Material 3 Expressive (M3E) Semantic Color Roles
         primary: {

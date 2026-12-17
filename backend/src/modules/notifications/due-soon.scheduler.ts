@@ -71,8 +71,8 @@ export class DueSoonScheduler implements OnModuleInit, OnModuleDestroy {
         data: enrollments.map((e) => ({
           userId: e.student.userId,
           type: 'ASSIGNMENT_DUE_SOON' as const,
-          title: `作業即將截止：${assignment.title}`,
-          body: `「${assignment.title}」將於 ${assignment.dueAt!.toISOString()} 截止。`,
+          title: `${assignment.type === 'EXAM' ? '考試提醒' : '作業即將截止'}：${assignment.title}`,
+          body: `「${assignment.title}」將於 ${assignment.dueAt!.toISOString()} ${assignment.type === 'EXAM' ? '結束' : '截止'}。`,
           payload: { assignmentId: assignment.id, dueAt: assignment.dueAt!.toISOString() } as object,
         })),
       });

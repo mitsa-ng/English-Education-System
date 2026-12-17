@@ -8,15 +8,21 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, type AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CopyAssignmentDto } from './dto/copy-assignment.dto';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { ListAssignmentsQueryDto } from './dto/list-assignments-query.dto';
+import { SetGroupsDto } from './dto/set-groups.dto';
 import { UpdateAssignmentDto } from './dto/update-assignment.dto';
-import { AssignmentsService } from './assignments.service';
+import { AssignmentsService, type UploadedQuestionFile } from './assignments.service';
 
 @ApiTags('Assignments')
 @Controller()
@@ -45,6 +51,16 @@ export class AssignmentsController {
     return this.assignments.create(user, classId, dto);
   }
 
+  @Post('questions/extract')
+  @Roles('TEACHER')
+  @HttpCode(HttpStatus.OK)
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: '讀出考卷檔案的文字（docx／pdf／txt／jpg／png，≤ 20MB），不存檔' })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024, files: 1 } }))
+  async extractQuestions(@UploadedFile() file?: UploadedQuestionFile) {
+    return this.assignments.extractQuestions(file);
+  }
+
   @Get('assignments/:assignmentId')
   @ApiOperation({ summary: '取得作業詳情' })
   async get(@CurrentUser() user: AuthenticatedUser, @Param('assignmentId') assignmentId: string) {
@@ -60,6 +76,41 @@ export class AssignmentsController {
     @Body() dto: UpdateAssignmentDto,
   ) {
     return this.assignments.update(user, assignmentId, dto);
+  }
+
+  @Put('assignments/:assignmentId/groups')
+  @Roles('TEACHER')
+  @ApiOperation({ summary: '設定小組（整份取代；已繳交的組別不能移出組員）' })
+  async setGroups(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('assignmentId') assignmentId: string,
+    @Body() dto: SetGroupsDto,
+  ) {
+    return this.assignments.setGroups(user, assignmentId, dto);
+  }
+
+  @Post('assignments/:assignmentId/copy')
+  @Roles('TEACHER')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: '複製作業到其他班級（含附件，不含分組與個別延長）' })
+  async copy(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('assignmentId') assignmentId: string,
+    @Body() dto: CopyAssignmentDto,
+  ) {
+    return this.assignments.copy(user, assignmentId, dto);
+  }
+
+  @Delete('assignments/:assignmentId/attachments/:attachmentId')
+  @Roles('TEACHER')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: '移除作業的老師附件' })
+  async removeAttachment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('assignmentId') assignmentId: string,
+    @Param('attachmentId') attachmentId: string,
+  ): Promise<void> {
+    await this.assignments.removeAttachment(user, assignmentId, attachmentId);
   }
 
   @Delete('assignments/:assignmentId')

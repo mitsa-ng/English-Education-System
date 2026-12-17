@@ -44,7 +44,10 @@
 
 	# MinIO storage bucket proxy for presigned attachments
 	handle /ees-attachments/* {
-		reverse_proxy minio:9000
+		# Presigned URLs are signed for the internal host
+		reverse_proxy minio:9000 {
+			header_up Host {upstream_hostport}
+		}
 	}
 
 	# Single Page Application (SPA) static files & fallback to index.html

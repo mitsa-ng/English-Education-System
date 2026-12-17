@@ -132,7 +132,9 @@ export function StudentDashboardPage(): React.ReactElement {
       }
 
       const submissionByAssignment = Object.fromEntries(
-        (mineRes.status === 'fulfilled' ? mineRes.value : []).map((s) => [s.assignmentId, s]),
+        (mineRes.status === 'fulfilled' ? mineRes.value : [])
+          .filter((s) => s.status !== 'IN_PROGRESS') // 考試作答中仍算待繳
+          .map((s) => [s.assignmentId, s]),
       );
 
       // 還沒交的排前面，再依截止時間（無截止的最後）
@@ -167,7 +169,9 @@ export function StudentDashboardPage(): React.ReactElement {
     void loadDashboard();
   }, [loadDashboard]);
 
+  // 這個數字連到作業頁，考試在「大型考試」頁，不算在內
   const upcomingAssignments = data.assignments.filter((a) => {
+    if (a.type === 'EXAM') return false;
     const due = getDueStatus(a.dueAt);
     return !due.isOverdue && !data.submissionByAssignment[a.id];
   });
@@ -219,7 +223,7 @@ export function StudentDashboardPage(): React.ReactElement {
                 {serverDisplayName}
               </p>
               <p className="truncate text-xs text-on-surface-variant">
-                {[serverTeacher, serverSchool, activeServer.url || '同源預設站點']
+                {[serverTeacher, serverSchool, window.location.host]
                   .filter(Boolean)
                   .join(' / ')}
               </p>
@@ -356,7 +360,7 @@ export function StudentDashboardPage(): React.ReactElement {
                 className="flex flex-row items-center justify-between gap-3"
               >
                 <div>
-                  <CardTitle>近期與即將截止作業</CardTitle>
+                  <CardTitle>近期作業與考試</CardTitle>
                   <p className="mt-0.5 text-xs text-on-surface-variant">
                     依截止時間排序，點選可前往繳交或重新編輯
                   </p>
@@ -425,10 +429,16 @@ export function StudentDashboardPage(): React.ReactElement {
                             </p>
                           </div>
                           <Link
-                            to={`/student/assignments?assignmentId=${encodeURIComponent(assignment.id)}`}
+                            to={`/student/${assignment.type === 'EXAM' ? 'exams' : 'assignments'}?assignmentId=${encodeURIComponent(assignment.id)}`}
                             className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-outline-variant bg-surface px-4 py-2 text-sm font-semibold text-on-surface hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                           >
-                            {sub || due.isOverdue ? '檢視作業' : '前往繳交'}
+                            {assignment.type === 'EXAM'
+                              ? sub || due.isOverdue
+                                ? '檢視考試'
+                                : '前往考試'
+                              : sub || due.isOverdue
+                                ? '檢視作業'
+                                : '前往繳交'}
                           </Link>
                         </li>
                       );

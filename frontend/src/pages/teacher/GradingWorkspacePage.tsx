@@ -55,6 +55,7 @@ import type {
   SubmissionDetail,
   SubmissionRow,
 } from '@/types/api';
+import { isMediaFile, MediaAttachment } from '@/components/common/MediaAttachment';
 import { ASSIGNMENT_TYPE_LABELS } from '@/utils/questions';
 import { QuestionAssistReview } from '@/components/teacher/QuestionAssistReview';
 
@@ -62,10 +63,29 @@ const draftKey = (submissionId: string) => `grading-draft:${submissionId}`;
 
 const SUBMISSION_STATUS_LABELS: Record<SubmissionRow['status'], string> = {
   PENDING: '未交',
+  IN_PROGRESS: '作答中',
   SUBMITTED: '待批改',
   GRADED: '已批改',
   RETURNED: '已發還',
 };
+
+/** 可批改的提交：排除未交與考試作答中；同組學生共用一份，合併成一列。 */
+function toGradableRows(rows: SubmissionRow[]): SubmissionRow[] {
+  const byId = new Map<string, SubmissionRow>();
+  for (const row of rows) {
+    if (!row.submissionId || row.status === 'IN_PROGRESS') continue;
+    const same = byId.get(row.submissionId);
+    byId.set(
+      row.submissionId,
+      same
+        ? { ...same, name: `${same.name}、${row.name}` }
+        : row.groupName
+          ? { ...row, name: `${row.groupName}：${row.name}`, studentNumber: undefined }
+          : row,
+    );
+  }
+  return [...byId.values()];
+}
 
 function buildWebGradingPrompt(essay: string): string {
   return [
@@ -292,13 +312,10 @@ export function GradingWorkspacePage() {
     }
     setIsLoadingRows(true);
     try {
-      const page = await submissionsApi.listByAssignment(selectedAssignmentId, {
-        limit: 100,
-      });
-      const rows = page.data ?? [];
+      const rows = await submissionsApi.listAllByAssignment(selectedAssignmentId);
       setSubmissionRows(rows);
 
-      const submittedRows = rows.filter((r) => Boolean(r.submissionId));
+      const submittedRows = toGradableRows(rows);
       setSelectedSubmissionId((prev) => {
         if (
           querySubmissionId &&
@@ -413,10 +430,7 @@ export function GradingWorkspacePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSubmissionId, analysis?.status, fetchAnalysis, clearPollTimer]);
 
-  const submittedRows = useMemo(
-    () => submissionRows.filter((r) => Boolean(r.submissionId)),
-    [submissionRows],
-  );
+  const submittedRows = useMemo(() => toGradableRows(submissionRows), [submissionRows]);
 
   const currentRowIndex = submittedRows.findIndex(
     (r) => r.submissionId === selectedSubmissionId,
@@ -566,7 +580,7 @@ export function GradingWorkspacePage() {
         feedback: feedbackInput.trim() || undefined,
         returnToStudent: false,
       });
-      setSubmission(updated);
+      setSubmission((prev) => ({ ...prev, ...updated })); // 考試的選擇題小計只有查詢時才回傳，要留著
       sessionStorage.removeItem(draftKey(updated.id));
       setSubmissionRows((prev) =>
         prev.map((row) =>
@@ -599,7 +613,7 @@ export function GradingWorkspacePage() {
         grade: parsedGrade,
         feedback: feedbackInput.trim() || undefined,
       });
-      setSubmission(updated);
+      setSubmission((prev) => ({ ...prev, ...updated }));
       sessionStorage.removeItem(draftKey(updated.id));
       setSubmissionRows((prev) =>
         prev.map((row) =>
@@ -742,7 +756,8 @@ export function GradingWorkspacePage() {
               <div className="md:col-span-3 flex items-center justify-between gap-2 rounded-xl bg-surface-container px-3.5 py-2.5 border border-outline-variant min-h-[44px]">
                 <span className="text-xs font-medium text-on-surface-variant">已繳交人數</span>
                 <span className="text-sm font-bold text-on-surface font-mono">
-                  {submittedRows.length} / {submissionRows.length}
+                  {submissionRows.filter((r) => r.submissionId && r.status !== 'IN_PROGRESS').length} /{' '}
+                  {submissionRows.length}
                 </span>
               </div>
             </CardContent>
@@ -886,6 +901,16 @@ export function GradingWorkspacePage() {
                               批改時間：{formatDateTime(submission.gradedAt)}
                             </span>
                           )}
+                          {submission.objectiveScore && submission.objectiveScore.total > 0 && (
+                            <span className="font-semibold text-on-surface">
+                              選擇題 {submission.objectiveScore.earned} / {submission.objectiveScore.total} 分
+                            </span>
+                          )}
+                          {Boolean(submission.leaveCount) && (
+                            <span className="font-semibold text-on-surface">
+                              離開考試畫面 {submission.leaveCount} 次
+                            </span>
+                          )}
                         </div>
                         {analysis?.annotatedPdfAttachmentId && (
                           <Button
@@ -961,6 +986,13 @@ export function GradingWorkspacePage() {
                             <p className="mt-2 whitespace-pre-wrap leading-relaxed">{currentAssignment.description}</p>
                           </details>
                         )}
+                        {currentAssignment?.attachments
+                          ?.filter((a) => isMediaFile(a.filename))
+                          .map((a) => (
+                            <div key={a.id} className="mb-4">
+                              <MediaAttachment attachment={a} />
+                            </div>
+                          ))}
                         {questionMode ? (
                           <QuestionAssistReview
                             questions={currentQuestions}

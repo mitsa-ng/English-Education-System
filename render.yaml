@@ -1,0 +1,23 @@
+# 「Deploy to Render」按鈕用的設定，步驟見 deploy/FREE-CLOUD.md
+services:
+  - type: web
+    name: english-class
+    runtime: image
+    image:
+      url: ghcr.io/mitsa-ng/english-education-system/standalone:latest
+    plan: free
+    region: singapore
+    healthCheckPath: /v1/health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: MINIO_ENDPOINT
+        sync: false
+      - key: MINIO_REGION
+        sync: false
+      - key: MINIO_ACCESS_KEY
+        sync: false
+      - key: MINIO_SECRET_KEY
+        sync: false

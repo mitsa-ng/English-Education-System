@@ -6,6 +6,7 @@ export type StatusType =
   | 'PUBLISHED'
   | 'CLOSED'
   | 'PENDING'
+  | 'IN_PROGRESS'
   | 'SUBMITTED'
   | 'GRADED'
   | 'RETURNED';
@@ -56,6 +57,13 @@ const statusConfig: Record<
     text: 'text-on-warning-container',
     border: 'border-warning/30',
     dot: 'bg-warning',
+  },
+  IN_PROGRESS: {
+    label: '作答中',
+    bg: 'bg-primary-container',
+    text: 'text-on-primary-container',
+    border: 'border-primary/25',
+    dot: 'bg-primary',
   },
   SUBMITTED: {
     label: '已繳交',

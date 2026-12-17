@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../infrastructure/database/prisma.module';
 import { AppException } from '../../common/errors/app.exception';
@@ -6,6 +7,7 @@ import { ErrorCode } from '../../common/errors/error-codes';
 import { LoginDto } from './dto/login.dto';
 import { RegisterStudentDto } from './dto/register-student.dto';
 import { RegisterTeacherDto } from './dto/register-teacher.dto';
+import { LoginAttempts, runPasswordWork } from './password-gate';
 import { BCRYPT_ROUNDS, TokenService } from './token.service';
 
 export interface AuthResult {
@@ -15,14 +17,26 @@ export interface AuthResult {
   user: { id: string; role: 'TEACHER' | 'STUDENT' | 'ASSISTANT'; name: string; email?: string | null; username?: string | null };
 }
 
+const SIGNUP_CLOSED = '這個站已經有老師了，不開放其他老師註冊。學生請用邀請碼註冊。';
+/** 帳號不存在時拿來比對的假 hash；成本要和真的一樣，回應時間才看不出差別。 */
+const DUMMY_HASH = `$2b$${BCRYPT_ROUNDS}$C6UzMDM.H6dfI/f/IKcEeO7ZBpUvHzGE9zSnzWn0mUeEW7dGkFlIm`;
+
 @Injectable()
 export class AuthService {
+  private readonly attempts = new LoginAttempts();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
+    private readonly config: ConfigService,
   ) {}
 
   async registerTeacher(dto: RegisterTeacherDto): Promise<AuthResult> {
+    const signupOpen = Boolean(this.config.get<boolean>('ALLOW_TEACHER_SIGNUP'));
+    // 先擋再做其他檢查：不白算密碼，也不透露哪個 email 註冊過
+    if (!signupOpen && (await this.prisma.user.count({ where: { role: 'TEACHER' } })) > 0) {
+      throw AppException.forbidden(SIGNUP_CLOSED);
+    }
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (existing) {
       throw AppException.conflict(
@@ -31,9 +45,18 @@ export class AuthService {
         { email: dto.email },
       );
     }
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
-    const user = await this.prisma.user.create({
-      data: { email: dto.email, passwordHash, role: 'TEACHER', name: dto.name },
+    const passwordHash = await runPasswordWork(() => bcrypt.hash(dto.password, BCRYPT_ROUNDS));
+    const user = await this.prisma.$transaction(async (tx) => {
+      if (!signupOpen) {
+        // 兩人同時搶註冊時排隊檢查，只有一位會成為站長
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(7301)`;
+        if ((await tx.user.count({ where: { role: 'TEACHER' } })) > 0) {
+          throw AppException.forbidden(SIGNUP_CLOSED);
+        }
+      }
+      return tx.user.create({
+        data: { email: dto.email, passwordHash, role: 'TEACHER', name: dto.name },
+      });
     });
     return this.buildAuthResult(user.id, 'TEACHER', user.name, user.email, user.username);
   }
@@ -81,7 +104,7 @@ export class AuthService {
       }
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const passwordHash = await runPasswordWork(() => bcrypt.hash(dto.password, BCRYPT_ROUNDS));
 
     // 帳號 + 學生檔案 + 班級加入，一個交易單位
     const user = await this.prisma.$transaction(async (tx) => {
@@ -119,19 +142,20 @@ export class AuthService {
         'email 與 username 至少填寫一個',
       );
     }
+    const account = dto.email ?? dto.username ?? '';
+    this.attempts.hit(account);
     const user = await this.prisma.user.findFirst({
       where: dto.email ? { email: dto.email } : { username: dto.username },
     });
     // 防時序攻擊：使用者不存在也跑一次 hash 比對
-    const passwordHash =
-      user?.passwordHash ?? '$2b$12$C6UzMDM.H6dfI/f/IKcEeO7ZBpUvHzGE9zSnzWn0mUeEW7dGkFlIm';
-    const valid = await bcrypt.compare(dto.password, passwordHash);
+    const valid = await runPasswordWork(() => bcrypt.compare(dto.password, user?.passwordHash ?? DUMMY_HASH));
     if (!user || !valid) {
       throw AppException.unauthorized(
         ErrorCode.AUTH_INVALID_CREDENTIALS,
         '帳號或密碼錯誤',
       );
     }
+    this.attempts.clear(account);
     return this.buildAuthResult(
       user.id,
       user.role,

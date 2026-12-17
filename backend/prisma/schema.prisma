@@ -47,6 +47,10 @@ enum AssignmentType {
   PRAGMATIC
   /// 長篇閱讀素養題（文章放 description）
   READING
+  /// 聽力作業（音檔放附件，發佈前必須上傳）
+  LISTENING
+  /// 考試（限時、自動收卷，題型可混合）
+  EXAM
 }
 
 /// 作業狀態：DRAFT → PUBLISHED → CLOSED。CLOSED 後學生不可再提交。
@@ -57,9 +61,11 @@ enum AssignmentStatus {
 }
 
 /// 提交狀態：PENDING(未提交，僅查詢用，不落庫) → SUBMITTED → GRADED → RETURNED。
-/// 落庫的提交一律從 SUBMITTED 起始；PENDING 是 API 回應中「名單內未提交」的合成狀態。
+/// 落庫的提交從 SUBMITTED 起始（考試從 IN_PROGRESS）；PENDING 是 API 回應中「名單內未提交」的合成狀態。
 enum SubmissionStatus {
   PENDING
+  /// 考試作答中，尚未交卷
+  IN_PROGRESS
   SUBMITTED
   GRADED
   RETURNED
@@ -169,11 +175,12 @@ model Student {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  teacher      User              @relation("StudentCreator", fields: [teacherId], references: [id])
-  user         User              @relation("StudentProfile", fields: [userId], references: [id])
+  teacher      User                    @relation("StudentCreator", fields: [teacherId], references: [id])
+  user         User                    @relation("StudentProfile", fields: [userId], references: [id])
   enrollments  ClassEnrollment[]
   submissions  Submission[]
   gradeEntries GradeEntry[]
+  groups       AssignmentGroupMember[]
 
   @@index([teacherId])
 }
@@ -196,25 +203,59 @@ model ClassEnrollment {
 // ── 作業 / 提交 ───────────────────────────────────────────────────────────────
 
 model Assignment {
-  id          String           @id @default(uuid())
-  classId     String
-  title       String
-  description String?
-  type        AssignmentType   @default(GENERAL)
-  /// 題目清單 [{ id, prompt, options?, answer?, points? }]；answer 為選擇題代號或參考答案，學生端不回傳。
-  questions   Json?
-  status      AssignmentStatus @default(DRAFT)
-  dueAt       DateTime?
-  publishedAt DateTime?
-  archivedAt  DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  id               String           @id @default(uuid())
+  classId          String
+  title            String
+  description      String?
+  type             AssignmentType   @default(GENERAL)
+  /// 題目清單 [{ id, prompt, passage?, options?, answer?, points? }]；answer 為選擇題代號或參考答案，學生端不回傳。
+  questions        Json?
+  status           AssignmentStatus @default(DRAFT)
+  dueAt            DateTime?
+  /// 以下四欄只有 EXAM 使用。
+  opensAt          DateTime?
+  durationMinutes  Int?
+  shuffleQuestions Boolean          @default(false)
+  /// 個別延長時間 { [studentId]: 分鐘 }。可能透露特殊需求，學生端不回傳。
+  extraMinutes     Json?
+  publishedAt      DateTime?
+  archivedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
-  class       Class        @relation(fields: [classId], references: [id])
+  class       Class             @relation(fields: [classId], references: [id])
   attachments Attachment[]
   submissions Submission[]
+  groups      AssignmentGroup[]
 
   @@index([classId, status, dueAt])
+}
+
+/// 小組作業的分組。整組共用一份 Submission；沒被分到組的學生各自繳交。
+model AssignmentGroup {
+  id           String @id @default(uuid())
+  assignmentId String
+  name         String
+
+  assignment Assignment              @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  members    AssignmentGroupMember[]
+  submission Submission?
+
+  @@unique([assignmentId, name])
+}
+
+/// assignmentId 重複存一份，才能用主鍵保證同一份作業每人只在一組。
+model AssignmentGroupMember {
+  assignmentId String
+  studentId    String
+  groupId      String
+
+  group   AssignmentGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student Student         @relation(fields: [studentId], references: [id])
+
+  @@id([assignmentId, studentId])
+  @@index([groupId])
+  @@index([studentId])
 }
 
 /// 班級教材：說明、外部連結與檔案（Attachment）。刪除為實刪，附件列一併刪除。
@@ -257,11 +298,13 @@ model Attachment {
   @@index([materialId])
 }
 
-/// 每位學生每項作業一列（重複提交 = 更新內容與 submittedAt）。
+/// 每位學生（或每組）每項作業一列（重複提交 = 更新內容與 submittedAt）。
 model Submission {
   id           String           @id @default(uuid())
   assignmentId String
+  /// 小組作業為第一位繳交的組員。
   studentId    String
+  groupId      String?          @unique
   /// 學生提交的文字內容（文字作業或作文本文）。
   content      String?
   /// 題目作答 { [questionId]: string }（選擇題存選項代號 A/B/C…）。
@@ -272,11 +315,15 @@ model Submission {
   /// 教師評分（0–100，允許一位小數）。
   grade        Decimal?         @db.Decimal(5, 2)
   feedback     String?
+  /// 考試開始作答時間與離開畫面次數。
+  startedAt    DateTime?
+  leaveCount   Int              @default(0)
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
   assignment      Assignment       @relation(fields: [assignmentId], references: [id])
   student         Student          @relation(fields: [studentId], references: [id])
+  group           AssignmentGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   attachments     Attachment[]
   analysisResults AnalysisResult[]
 

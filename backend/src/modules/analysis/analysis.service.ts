@@ -14,11 +14,12 @@ import { AppException } from '../../common/errors/app.exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { AiSettingsService } from '../ai-settings/ai-settings.service';
+import { isOwnSubmission } from '../submissions/own-submission';
 import type { ImportAnalysisDto } from './dto/import-analysis.dto';
 import type { TriggerAnalysisDto } from './dto/trigger-analysis.dto';
 import { parseImportedAnalysis } from './import-analysis.util';
 
-const QUESTION_TYPES = new Set<string>(['MULTIPLE_CHOICE', 'SEMANTIC', 'PRAGMATIC', 'READING']);
+const QUESTION_TYPES = new Set<string>(['MULTIPLE_CHOICE', 'SEMANTIC', 'PRAGMATIC', 'READING', 'LISTENING', 'EXAM']);
 
 /** 同時進行中的分析上限（docs/analysis-service.md：單實例單教師量體）。 */
 const MAX_CONCURRENT = 3;
@@ -34,7 +35,6 @@ interface SubmissionContext {
   submission: Submission & {
     attachments: Attachment[];
     assignment: { type: string; questions: unknown; class: { teacherId: string } };
-    student: { userId: string };
   };
 }
 
@@ -70,6 +70,9 @@ export class AnalysisService implements OnApplicationBootstrap {
   async trigger(user: AuthenticatedUser, submissionId: string, dto: TriggerAnalysisDto) {
     const ctx = await this.loadAccessibleSubmission(user, submissionId);
 
+    if (ctx.submission.status === 'IN_PROGRESS') {
+      throw AppException.conflict(ErrorCode.SUBMISSION_NOT_ACCEPTABLE, '學生還在作答，交卷後才能分析', { submissionId });
+    }
     const hasContent = Boolean(ctx.submission.content?.trim());
     const hasFile = ctx.submission.attachments.length > 0;
     if (QUESTION_TYPES.has(ctx.submission.assignment.type)) {
@@ -338,13 +341,12 @@ export class AnalysisService implements OnApplicationBootstrap {
       include: {
         attachments: true,
         assignment: { include: { class: true } },
-        student: true,
       },
     });
     if (!submission) {
       throw AppException.notFound(ErrorCode.SUBMISSION_NOT_FOUND, '找不到該提交', { submissionId });
     }
-    if (user.role === 'STUDENT' && submission.student.userId !== user.userId) {
+    if (user.role === 'STUDENT' && !(await isOwnSubmission(this.prisma, submissionId, user.userId))) {
       throw AppException.forbidden('僅能分析自己的提交', { submissionId });
     }
     if (user.role === 'TEACHER' && submission.assignment.class.teacherId !== user.userId) {

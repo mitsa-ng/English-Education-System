@@ -89,6 +89,27 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /v1/backup:
+    get:
+      tags: [Discovery]
+      operationId: downloadBackup
+      summary: 下載資料庫備份（僅第一位註冊的老師；不含附件檔案）
+      description: 只有 discovery 的 features 含 backup 的站可用；pg_dump 自訂格式，用 pg_restore 還原。
+      responses:
+        "200":
+          description: 備份檔
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503":
+          description: 備份沒有完成
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /v1/auth/register:
     post:
       tags: [Auth]
@@ -165,6 +186,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AuthTokens" }
+        "429":
+          description: 同一帳號嘗試太多次，或登入的人太多
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "401":
           description: 帳號或密碼錯誤
           content:
@@ -460,7 +486,7 @@ paths:
           schema: { type: string, enum: [DRAFT, PUBLISHED, CLOSED] }
         - name: type
           in: query
-          schema: { type: string, enum: [ESSAY, GENERAL, MULTIPLE_CHOICE, SEMANTIC, PRAGMATIC, READING] }
+          schema: { type: string, enum: [ESSAY, GENERAL, MULTIPLE_CHOICE, SEMANTIC, PRAGMATIC, READING, LISTENING, EXAM] }
       responses:
         "200":
           description: 作業列表
@@ -496,6 +522,51 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/questions/extract:
+    post:
+      tags: [Assignments]
+      operationId: extractQuestions
+      summary: 讀出考卷檔案的文字（教師；不存檔，確認後再放進作業的 questions）
+      description: 支援 docx／pdf／txt／jpg／png，≤ 20MB、PDF 最多 30 頁。掃描檔與圖片會做文字辨識。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 讀到的文字
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text, imageCount]
+                properties:
+                  text: { type: string }
+                  imageCount: { type: integer, description: 檔案裡沒有讀入的圖片張數 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413":
+          description: 檔案超過 20MB
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: 檔案讀不出來（損壞、有密碼、沒有文字、格式不支援）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: 讀檔服務目前無法使用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /v1/assignments/{assignmentId}:
     parameters:
@@ -561,7 +632,7 @@ paths:
         - $ref: "#/components/parameters/limit"
         - name: status
           in: query
-          schema: { type: string, enum: [PENDING, SUBMITTED, GRADED, RETURNED] }
+          schema: { type: string, enum: [PENDING, IN_PROGRESS, SUBMITTED, GRADED, RETURNED] }
       responses:
         "200":
           description: 提交列表
@@ -582,7 +653,10 @@ paths:
       tags: [Submissions]
       operationId: submitAssignment
       summary: 學生提交／重新提交（upsert：同作業同人覆蓋更新）
-      description: 僅 PUBLISHED 作業且狀態未達 RETURNED 可提交。
+      description: |
+        僅 PUBLISHED 作業且狀態未達 RETURNED 可提交。
+        考試（EXAM）要先呼叫 start；draft=true 為存檔，省略則交卷，交卷或逾時後不可再改。
+        逾時或老師關閉時，以最後一次存檔的答案交卷；整份都是選擇題會自動計分（GRADED）。
       requestBody:
         required: true
         content:
@@ -599,12 +673,139 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: 作業已關閉或已發還，無法提交
+          description: 作業已關閉或已發還、考試已交卷，或組員已有較新版本
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example:
                 error: { code: SUBMISSION_NOT_ACCEPTABLE, message: 作業未開放提交, details: { assignmentStatus: CLOSED } }
+
+  /v1/assignments/{assignmentId}/groups:
+    parameters:
+      - $ref: "#/components/parameters/assignmentId"
+    put:
+      tags: [Assignments]
+      operationId: setAssignmentGroups
+      summary: 設定小組（整份取代；空陣列＝取消分組）
+      description: 同組學生共用一份提交。沒編入的學生各自繳交。考試不能分組。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [groups]
+              properties:
+                groups:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: "#/components/schemas/AssignmentGroup" }
+      responses:
+        "200":
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssignmentDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: 已繳交的組別不能移出組員；已自行繳交的學生不能編入小組
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/assignments/{assignmentId}/copy:
+    parameters:
+      - $ref: "#/components/parameters/assignmentId"
+    post:
+      tags: [Assignments]
+      operationId: copyAssignment
+      summary: 複製作業到其他班級（含附件，不含分組與個別延長）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [classIds]
+              properties:
+                classIds: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: uuid } }
+                publishNow: { type: boolean, default: false }
+      responses:
+        "201":
+          description: 各班的新作業
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AssignmentDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/assignments/{assignmentId}/attachments/{attachmentId}:
+    parameters:
+      - $ref: "#/components/parameters/assignmentId"
+      - $ref: "#/components/parameters/attachmentId"
+    delete:
+      tags: [Assignments]
+      operationId: deleteAssignmentAttachment
+      summary: 移除作業的老師附件
+      responses:
+        "204": { description: 已移除 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/assignments/{assignmentId}/start:
+    parameters:
+      - $ref: "#/components/parameters/assignmentId"
+    post:
+      tags: [Submissions]
+      operationId: startExam
+      summary: 學生開始考試並起算時限（重複呼叫回傳同一份）
+      responses:
+        "200":
+          description: 作答中的提交（status=IN_PROGRESS，含 remainingSeconds）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SubmissionDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: 考試還沒開始、已結束或沒有開放
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/assignments/{assignmentId}/return:
+    parameters:
+      - $ref: "#/components/parameters/assignmentId"
+    post:
+      tags: [Submissions]
+      operationId: returnGradedSubmissions
+      summary: 一次發還所有已批改的提交
+      responses:
+        "200":
+          description: 發還份數
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [returned]
+                properties:
+                  returned: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /v1/submissions/mine:
     get:
@@ -1274,7 +1475,7 @@ paths:
         附件先申請、後上傳：本端點驗證檔名/大小/擁有者後簽發 presigned URL，
         客戶端直接 PUT 到 MinIO（經 caddy），完成後附件即生效。
         限制：單檔 ≤ 20MB；副檔名白名單 pdf/png/jpg/jpeg/txt/docx；
-        教材另可上傳 pptx/xlsx/mp3/m4a。
+        老師的作業附件另可上傳 mp3/m4a；教材另可上傳 pptx/xlsx/mp3/m4a。
       requestBody:
         required: true
         content:
@@ -1449,7 +1650,9 @@ components:
         features:
           type: array
           items: { type: string }
-          example: [essay-analysis, grade-export]
+          example: [essay-analysis, backup]
+        needsSetup: { type: boolean, description: 還沒有老師註冊，這是新站 }
+        teacherSignupOpen: { type: boolean, description: 是否還能註冊老師帳號 }
 
     AuthTokens:
       type: object
@@ -1613,17 +1816,35 @@ components:
         id: { type: string, format: uuid }
         classId: { type: string, format: uuid }
         title: { type: string }
-        type: { type: string, enum: [ESSAY, GENERAL, MULTIPLE_CHOICE, SEMANTIC, PRAGMATIC, READING] }
+        type: { type: string, enum: [ESSAY, GENERAL, MULTIPLE_CHOICE, SEMANTIC, PRAGMATIC, READING, LISTENING, EXAM] }
         status: { type: string, enum: [DRAFT, PUBLISHED, CLOSED] }
         dueAt: { type: string, format: date-time, nullable: true }
-        submissionCount: { type: integer, description: 已提交人數（教師視角） }
+        opensAt: { type: string, format: date-time, nullable: true, description: 考試開放作答時間（EXAM） }
+        durationMinutes: { type: integer, minimum: 1, maximum: 600, nullable: true, description: 作答時限（EXAM） }
+        shuffleQuestions: { type: boolean, description: 每位學生題目順序不同（教師視角） }
+        extraMinutes:
+          type: object
+          description: "個別延長時間 { studentId: 分鐘 }（教師視角）"
+          additionalProperties: { type: integer }
+        groups:
+          type: array
+          description: 分組（教師視角）
+          items: { $ref: "#/components/schemas/AssignmentGroup" }
+        submissionCount: { type: integer, description: 已提交份數（教師視角） }
         pendingGradingCount: { type: integer, description: 待批改份數（教師視角，僅列表） }
         questions:
           type: array
           nullable: true
-          description: 題目型作業的題目；學生端回應不含 answer
+          description: 題目型作業的題目；學生端回應不含 answer，考試開始作答前為 null
           items: { $ref: "#/components/schemas/AssignmentQuestion" }
         createdAt: { type: string, format: date-time }
+
+    AssignmentGroup:
+      type: object
+      required: [name, studentIds]
+      properties:
+        name: { type: string, maxLength: 40 }
+        studentIds: { type: array, minItems: 1, items: { type: string, format: uuid } }
 
     AssignmentQuestion:
       type: object
@@ -1631,6 +1852,7 @@ components:
       properties:
         id: { type: string, maxLength: 40 }
         prompt: { type: string, maxLength: 2000 }
+        passage: { type: string, maxLength: 10000, description: 題組文章或大題說明，顯示在這一題之前 }
         options: { type: array, maxItems: 8, items: { type: string }, description: 選擇題選項，依序為 A、B、C… }
         answer: { type: string, description: 選擇題代號或參考答案（僅教師可見） }
         points: { type: integer, minimum: 0, maximum: 100 }
@@ -1642,6 +1864,13 @@ components:
           properties:
             description: { type: string }
             publishedAt: { type: string, format: date-time, nullable: true }
+            group:
+              type: object
+              nullable: true
+              description: 自己的小組（學生視角）
+              properties:
+                name: { type: string }
+                members: { type: array, items: { type: string } }
             attachments:
               type: array
               items: { $ref: "#/components/schemas/AttachmentInfo" }
@@ -1652,12 +1881,15 @@ components:
       properties:
         title: { type: string, maxLength: 120 }
         description: { type: string }
-        type: { type: string, enum: [ESSAY, GENERAL, MULTIPLE_CHOICE, SEMANTIC, PRAGMATIC, READING] }
+        type: { type: string, enum: [ESSAY, GENERAL, MULTIPLE_CHOICE, SEMANTIC, PRAGMATIC, READING, LISTENING, EXAM] }
         dueAt: { type: string, format: date-time }
-        publishNow: { type: boolean, default: false, description: true 則建立後直接 PUBLISHED }
+        opensAt: { type: string, format: date-time, nullable: true, description: 考試開放作答時間（EXAM） }
+        durationMinutes: { type: integer, minimum: 1, maximum: 600, nullable: true, description: 作答時限（EXAM） }
+        shuffleQuestions: { type: boolean, default: false }
+        publishNow: { type: boolean, default: false, description: true 則建立後直接 PUBLISHED（聽力作業要先上傳音檔） }
         questions:
           type: array
-          maxItems: 50
+          maxItems: 200
           items: { $ref: "#/components/schemas/AssignmentQuestion" }
 
     UpdateAssignmentRequest:
@@ -1666,10 +1898,17 @@ components:
         title: { type: string }
         description: { type: string }
         dueAt: { type: string, format: date-time, nullable: true }
+        opensAt: { type: string, format: date-time, nullable: true, description: 考試開放作答時間（EXAM） }
+        durationMinutes: { type: integer, minimum: 1, maximum: 600, nullable: true, description: 作答時限（EXAM） }
+        shuffleQuestions: { type: boolean }
+        extraMinutes:
+          type: object
+          description: "個別延長時間 { studentId: 分鐘 }，整份取代"
+          additionalProperties: { type: integer, minimum: 0, maximum: 600 }
         status: { type: string, enum: [DRAFT, PUBLISHED, CLOSED] }
         questions:
           type: array
-          maxItems: 50
+          maxItems: 200
           items: { $ref: "#/components/schemas/AssignmentQuestion" }
 
     SubmissionRow:
@@ -1681,10 +1920,12 @@ components:
         studentId: { type: string, format: uuid }
         studentNumber: { type: string }
         name: { type: string }
-        status: { type: string, enum: [PENDING, SUBMITTED, GRADED, RETURNED] }
+        status: { type: string, enum: [PENDING, IN_PROGRESS, SUBMITTED, GRADED, RETURNED] }
         submittedAt: { type: string, format: date-time, nullable: true }
         grade: { type: number, nullable: true }
         hasAnalysis: { type: boolean }
+        groupName: { type: string, nullable: true }
+        leaveCount: { type: integer, description: 考試中離開畫面的次數 }
 
     SubmissionDetail:
       type: object
@@ -1699,7 +1940,7 @@ components:
           nullable: true
           description: "題目作答 { questionId: 答案 }（選擇題為 A/B/C…）"
           additionalProperties: { type: string }
-        status: { type: string, enum: [SUBMITTED, GRADED, RETURNED] }
+        status: { type: string, enum: [IN_PROGRESS, SUBMITTED, GRADED, RETURNED] }
         submittedAt: { type: string, format: date-time }
         gradedAt: { type: string, format: date-time, nullable: true }
         grade: { type: number, nullable: true }
@@ -1712,6 +1953,14 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/AnalysisResultSummary"
+        remainingSeconds: { type: integer, nullable: true, description: 考試作答中的剩餘秒數；null 為不限時 }
+        objectiveScore:
+          type: object
+          description: 考試的選擇題小計（僅教師）
+          properties:
+            earned: { type: number }
+            total: { type: number }
+        leaveCount: { type: integer, description: 考試中離開畫面的次數（僅教師） }
 
     SubmitAssignmentRequest:
       type: object
@@ -1719,12 +1968,19 @@ components:
         content: { type: string, description: 作業本文（作文必填） }
         answers:
           type: object
-          description: "題目作答 { questionId: 答案 }（選擇題為 A/B/C…）"
+          description: "題目作答 { questionId: 答案 }（選擇題為 A/B/C…）。考試只帶有變動的題目，空字串＝清除"
           additionalProperties: { type: string }
         newAttachmentIds:
           type: array
           description: 先經 /v1/uploads 取得的 attachmentId（取代舊附件）
           items: { type: string, format: uuid }
+        basedOn:
+          type: string
+          format: date-time
+          nullable: true
+          description: 小組作業必填，畫面上那一版的 submittedAt（還沒人交過則為 null）
+        draft: { type: boolean, default: false, description: 存檔但不交卷（EXAM） }
+        leaves: { type: integer, minimum: 0, maximum: 1000, description: 上次存檔後離開畫面的次數（EXAM） }
 
     GradeSubmissionRequest:
       type: object

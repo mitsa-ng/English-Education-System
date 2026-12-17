@@ -7,12 +7,26 @@ export const ASSIGNMENT_TYPE_LABELS: Record<AssignmentType, string> = {
   SEMANTIC: '語意題',
   PRAGMATIC: '語用題',
   READING: '閱讀素養題',
+  LISTENING: '聽力作業',
+  EXAM: '考試',
 };
 
-export const QUESTION_TYPES: AssignmentType[] = ['MULTIPLE_CHOICE', 'SEMANTIC', 'PRAGMATIC', 'READING'];
+export const MAX_QUESTIONS = 200;
+
+export const QUESTION_TYPES: AssignmentType[] = [
+  'MULTIPLE_CHOICE',
+  'SEMANTIC',
+  'PRAGMATIC',
+  'READING',
+  'LISTENING',
+  'EXAM',
+];
 
 export const isQuestionType = (type: AssignmentType | undefined): boolean =>
   Boolean(type && QUESTION_TYPES.includes(type));
+
+/** 可以混合選擇題與開放題、可以附音檔和題組文章的類型。 */
+export const isMixedType = (type: AssignmentType): boolean => type === 'LISTENING' || type === 'EXAM';
 
 export const optionLetter = (index: number): string => String.fromCharCode(65 + index);
 
@@ -20,33 +34,52 @@ const OPTION_RE = /^[(（]?([A-Ha-h])[)）.．、:]\s*(.+)$/;
 const ANSWER_RE = /^[(（【[]?(?:答案|參考答案|標準答案|解答|正解|answer|ans|key)\s*(?:[)）】\]]\s*[:：]?|[:：])\s*(.+)$/i;
 const LETTER_ANSWER_RE = /^[(（]?([A-Ha-h])[)）]?[.．、]?$/;
 const POINTS_RE = /^(?:配分|分數|points)\s*[:：]\s*(\d+)/i;
-const NUMBER_PREFIX_RE = /^\d+\s*[.)．、]\s*/;
+// 也認得考卷常見的「( B ) 1. …」，括號裡是答案；「(A) 1.5」是選項不是題號
+const NUMBER_PREFIX_RE = /^(?:[(（]\s*([A-Ha-h])?\s*[)）]\s*(?=\d+\s*[.．、]\s*[^\s\d]))?\d+\s*[.)．、]\s*/;
 
-/** 空行分題；沒空行時，選項或答案之後又出現「2.」這種題號也視為新的一題。 */
-function splitBlocks(text: string): string[] {
+/**
+ * 空行分題；沒空行時，選項或答案之後又出現「2.」這種題號也視為新的一題。
+ * numbered：每題一定有題號（聽力、考試），題號就是新的一題，答案後面沒有題號的行則是下一段文章。
+ */
+function splitBlocks(text: string, numbered: boolean): string[] {
   const blocks: string[][] = [[]];
   let sawDetail = false;
+  let sawEnd = false;
   for (const raw of text.split('\n')) {
     const line = raw.trim();
-    if (!line || (sawDetail && NUMBER_PREFIX_RE.test(line))) {
+    const isEnd = ANSWER_RE.test(line) || POINTS_RE.test(line);
+    const isOption = OPTION_RE.test(line.replace(NUMBER_PREFIX_RE, ''));
+    const startsNew = NUMBER_PREFIX_RE.test(line)
+      ? sawDetail || numbered
+      : numbered && sawEnd && !isEnd && !isOption;
+    if (!line || startsNew) {
       blocks.push([]);
       sawDetail = false;
+      sawEnd = false;
     }
     if (!line) continue;
     blocks[blocks.length - 1].push(line);
-    if (OPTION_RE.test(line) || ANSWER_RE.test(line)) sawDetail = true;
+    if (isOption || ANSWER_RE.test(line)) sawDetail = true;
+    if (isEnd) sawEnd = true;
   }
   return blocks.filter((b) => b.length > 0).map((b) => b.join('\n'));
 }
 
-/** 「(A) for (B) since (C) in」拆成三行；代號必須從 A 依序出現，避免誤拆選項內文。 */
+/**
+ * 「(A) for (B) since (C) in」拆成三行；代號必須依序出現，避免誤拆選項內文。
+ * 選項分兩行排時，第二行從 C 開始；這種行只認有括號的代號，「B. at 5 p.m. C. Lee's」不拆。
+ */
 function splitInlineOptions(line: string): string[] {
-  if (!/^\s*[(（]?[Aa][)）.．、]/.test(line)) return [line];
+  const first = /^\s*[(（]?([A-Ga-g])([)）.．、])/.exec(line);
+  if (!first) return [line];
+  const start = first[1].toUpperCase().charCodeAt(0);
+  const marks = start === 65 ? ')）.．、' : ')）';
+  if (!marks.includes(first[2])) return [line];
   const parts: string[] = [];
   let rest = line;
-  for (let code = 66; code <= 72; code += 1) {
+  for (let code = start + 1; code <= 72; code += 1) {
     const letter = String.fromCharCode(code);
-    const at = rest.search(new RegExp(`\\s[(（]?${letter}[)）.．、]\\s*\\S`, 'i'));
+    const at = rest.search(new RegExp(`\\s[(（]?${letter}[${marks}]\\s*\\S`, 'i'));
     if (at < 0) break;
     parts.push(rest.slice(0, at));
     rest = rest.slice(at);
@@ -54,10 +87,27 @@ function splitInlineOptions(line: string): string[] {
   return [...parts, rest];
 }
 
+const isPassage = (block: string): boolean =>
+  !NUMBER_PREFIX_RE.test(block) &&
+  !block.split('\n').some((line) => OPTION_RE.test(line) || ANSWER_RE.test(line) || POINTS_RE.test(line));
+
+/** 克漏字、聽力常見的「1. (A) for (B) since」：只有題號和選項，沒有題幹。 */
+function isStemless(lines: string[]): boolean {
+  const [first = '', second = ''] = lines;
+  return first === ''
+    ? OPTION_RE.exec(second)?.[1].toUpperCase() === 'A'
+    : OPTION_RE.exec(first)?.[1].toUpperCase() === 'A' && OPTION_RE.exec(second)?.[1].toUpperCase() === 'B';
+}
+
+const STEMLESS_PROMPT = '選出最適當的答案';
+
 /** 這題哪裡不對；沒問題回 null。 */
 export function questionProblem(type: AssignmentType, q: AssignmentQuestion): string | null {
-  if (type !== 'MULTIPLE_CHOICE') return null;
+  if (!q.prompt) return '沒有題目內容';
+  if (q.prompt.length > 2000) return '題目超過 2000 字';
+  if ((q.passage?.length ?? 0) > 10000) return '前面的文章超過 10000 字';
   const count = q.options?.length ?? 0;
+  if (type !== 'MULTIPLE_CHOICE' && !(isMixedType(type) && count > 0)) return null;
   if (count < 2) return '少於兩個選項，選項請寫成「A) …」';
   if (!q.answer) return '沒有答案，請加一行「答案: B」';
   const index = /^[A-H]$/.test(q.answer) ? q.answer.charCodeAt(0) - 65 : -1;
@@ -67,7 +117,7 @@ export function questionProblem(type: AssignmentType, q: AssignmentQuestion): st
 
 /**
  * 編輯既有作業時沿用原本的題目 id：學生作答是用 id 對應的，中間插題不能讓答案錯位。
- * 先比對題幹，題幹改過的再用原位置對應，其餘給新 id。
+ * 先比對題幹加選項（聽力題常有好幾題題幹相同），再比對唯一的題幹，再用原位置對應，其餘給新 id。
  */
 export function keepQuestionIds(
   next: AssignmentQuestion[],
@@ -75,10 +125,18 @@ export function keepQuestionIds(
 ): AssignmentQuestion[] {
   const old = previous ?? [];
   const free = new Set(old.map((q) => q.id));
-  const ids = next.map((q) => {
-    const same = old.find((o) => free.has(o.id) && o.prompt === q.prompt);
-    if (same) free.delete(same.id);
-    return same?.id;
+  const claim = (match: AssignmentQuestion | undefined) => {
+    if (match) free.delete(match.id);
+    return match?.id;
+  };
+  const optionsOf = (q: AssignmentQuestion) => JSON.stringify(q.options ?? []);
+  const exact = next.map((q) =>
+    claim(old.find((o) => free.has(o.id) && o.prompt === q.prompt && optionsOf(o) === optionsOf(q))),
+  );
+  const ids = next.map((q, i) => {
+    if (exact[i]) return exact[i];
+    const samePrompt = old.filter((o) => free.has(o.id) && o.prompt === q.prompt);
+    return samePrompt.length === 1 ? claim(samePrompt[0]) : undefined;
   });
   let counter = old.reduce((max, q) => Math.max(max, Number(/^q(\d+)$/.exec(q.id)?.[1] ?? 0)), 0);
   return next.map((q, i) => {
@@ -100,17 +158,33 @@ export function keepQuestionIds(
  *   配分: 5
  * 也接受 Word 常見寫法：選項寫同一行、Ans: B、答案：(B)、題與題之間沒空行。
  * 非選項 / 答案 / 配分的行都併入題幹（閱讀題可多行）。
+ * withPassages：沒有題號、選項、答案、配分的段落是題組文章或大題說明，放在下一題前面。
  */
-export function parseQuestionText(text: string): AssignmentQuestion[] {
-  const blocks = splitBlocks(text.replace(/\r\n/g, '\n'));
+export function parseQuestionText(text: string, withPassages = false): AssignmentQuestion[] {
+  const blocks: { block: string; passage?: string }[] = [];
+  let pending: string[] = [];
+  // 掃描檔辨識常在括號裡多空格：「( B) goes」
+  const clean = text.replace(/\r\n/g, '\n').replace(/([(（])[ \t]*([A-Ha-h])[ \t]*([)）])/g, '$1$2$3');
+  for (const block of splitBlocks(clean, withPassages)) {
+    if (withPassages && isPassage(block)) {
+      pending.push(block);
+      continue;
+    }
+    blocks.push({ block, ...(pending.length > 0 ? { passage: pending.join('\n\n') } : {}) });
+    pending = [];
+  }
+  // 後面沒有題目可以放的段落當成題目，讓老師在預覽看到，不要默默消失
+  blocks.push(...pending.map((block) => ({ block })));
 
-  return blocks.map((block, index) => {
+  return blocks.map(({ block, passage }, index) => {
     const prompt: string[] = [];
     const options: string[] = [];
-    let answer: string | undefined;
+    let answer: string | undefined = NUMBER_PREFIX_RE.exec(block)?.[1];
     let points: number | undefined;
-    for (const rawLine of block.split('\n').flatMap(splitInlineOptions)) {
-      const line = rawLine.trim();
+    const unnumbered = block.replace(NUMBER_PREFIX_RE, '');
+    const lines = unnumbered.split('\n').flatMap(splitInlineOptions).map((line) => line.trim());
+    if (unnumbered !== block && isStemless(lines)) prompt.push(STEMLESS_PROMPT);
+    for (const line of lines) {
       if (!line) continue;
       const opt = OPTION_RE.exec(line);
       const ans = ANSWER_RE.exec(line);
@@ -118,13 +192,14 @@ export function parseQuestionText(text: string): AssignmentQuestion[] {
       if (ans) answer = ans[1].trim();
       else if (pts) points = Number(pts[1]);
       else if (opt && prompt.length > 0) options.push(opt[2].trim());
-      else prompt.push(prompt.length === 0 ? line.replace(NUMBER_PREFIX_RE, '') : line);
+      else prompt.push(line);
     }
     const letter = options.length > 0 && answer ? LETTER_ANSWER_RE.exec(answer) : null;
     if (letter) answer = letter[1].toUpperCase();
     return {
       id: `q${index + 1}`,
       prompt: prompt.join('\n'),
+      ...(passage ? { passage } : {}),
       ...(options.length > 0 ? { options } : {}),
       ...(answer ? { answer } : {}),
       ...(points !== undefined ? { points } : {}),
@@ -136,7 +211,7 @@ export function parseQuestionText(text: string): AssignmentQuestion[] {
 export function formatQuestionText(questions: AssignmentQuestion[] | null | undefined): string {
   return (questions ?? [])
     .map((q, i) => {
-      const lines = [`${i + 1}. ${q.prompt}`];
+      const lines = [...(q.passage ? [q.passage, ''] : []), `${i + 1}. ${q.prompt}`];
       (q.options ?? []).forEach((opt, idx) => lines.push(`${optionLetter(idx)}) ${opt}`));
       if (q.answer) lines.push(`答案: ${q.answer}`);
       if (q.points !== undefined) lines.push(`配分: ${q.points}`);

@@ -5,6 +5,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@/components/common';
+import type { AssignmentSummary, DiscoveryInfo } from '@/types/api';
 
 // Mock AuthContext
 vi.mock('@/context/AuthContext', () => ({
@@ -47,9 +48,13 @@ vi.mock('@/api', () => ({
     create: vi.fn(),
     patch: vi.fn(),
     delete: vi.fn(),
+    setGroups: vi.fn(),
+    extractQuestions: vi.fn(),
+    deleteAttachment: vi.fn(),
   },
   submissionsApi: {
     listByAssignment: vi.fn(),
+    listAllByAssignment: vi.fn(),
     get: vi.fn(),
     grade: vi.fn(),
     returnToStudent: vi.fn(),
@@ -58,6 +63,10 @@ vi.mock('@/api', () => ({
     triggerAnalyze: vi.fn(),
     getAnalysis: vi.fn(),
     importResult: vi.fn(),
+  },
+  discoveryApi: {
+    getDiscoveryInfo: vi.fn(),
+    downloadBackup: vi.fn(),
   },
   analyticsApi: {
     studentProgress: vi.fn(),
@@ -81,6 +90,8 @@ vi.mock('@/api', () => ({
   },
   filesApi: {
     getDownloadUrl: vi.fn(),
+    requestUploadUrl: vi.fn(),
+    uploadToPresignedUrl: vi.fn(),
   },
 }));
 
@@ -90,6 +101,8 @@ import {
   announcementsApi,
   assignmentsApi,
   classesApi,
+  discoveryApi,
+  filesApi,
   gradesApi,
   studentsApi,
   submissionsApi,
@@ -152,7 +165,11 @@ function renderWithProviders(ui: React.ReactElement, initialEntries = ['/']) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(discoveryApi.getDiscoveryInfo).mockResolvedValue({ features: [] } as unknown as DiscoveryInfo);
   vi.mocked(gradesApi.listEntries).mockResolvedValue([]);
+  vi.mocked(submissionsApi.listAllByAssignment).mockImplementation(
+    async (id) => (await submissionsApi.listByAssignment(id)).data,
+  );
 });
 
 describe('TeacherDashboardPage', () => {
@@ -175,6 +192,26 @@ describe('TeacherDashboardPage', () => {
       'href',
       '/teacher/grading/asg-2',
     );
+  });
+
+  it('站點支援時才有下載備份，失敗會說明原因', async () => {
+    const user = userEvent.setup();
+    vi.mocked(classesApi.list).mockResolvedValue({
+      data: [],
+      pagination: { page: 1, limit: 50, total: 0, totalPages: 0 },
+    });
+    vi.mocked(discoveryApi.getDiscoveryInfo).mockResolvedValueOnce({ features: ['backup'] } as DiscoveryInfo);
+    vi.mocked(discoveryApi.downloadBackup).mockRejectedValueOnce(new ApiError('只有建立這個站的老師可以下載備份', 403));
+
+    const { unmount } = renderWithProviders(<TeacherDashboardPage />, ['/teacher']);
+    await user.click(await screen.findByRole('button', { name: '下載備份' }));
+    expect(await screen.findByText('只有建立這個站的老師可以下載備份')).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(discoveryApi.getDiscoveryInfo).mockResolvedValueOnce({ features: [] } as unknown as DiscoveryInfo);
+    renderWithProviders(<TeacherDashboardPage />, ['/teacher']);
+    expect(await screen.findByText('目前尚未建立任何作業')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '下載備份' })).not.toBeInTheDocument();
   });
 
   it('renders error state with working retry button', async () => {
@@ -340,6 +377,141 @@ describe('AssignmentsPage', () => {
         status: 'PUBLISHED',
       });
     });
+  });
+
+  const roster = ['甲', '乙', '丙'].map((name, i) => ({
+    submissionId: null,
+    studentId: `stu-${i}`,
+    name,
+    status: 'PENDING' as const,
+  }));
+
+  function mockPage(assignment = MOCK_ASSIGNMENT_DRAFT as AssignmentSummary) {
+    vi.mocked(classesApi.list).mockResolvedValue({
+      data: [MOCK_CLASS],
+      pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+    });
+    vi.mocked(assignmentsApi.list).mockResolvedValue({
+      data: [assignment],
+      pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+    });
+    vi.mocked(submissionsApi.listAllByAssignment).mockResolvedValue(roster);
+  }
+
+  it('聽力作業：先存草稿、上傳音檔，成功後才發布；上傳失敗不發布，重試不會重複建立', async () => {
+    const user = userEvent.setup();
+    mockPage();
+    const draft = { ...MOCK_ASSIGNMENT_DRAFT, id: 'asg-new', type: 'LISTENING' as const, title: '聽力一' };
+    vi.mocked(assignmentsApi.create).mockResolvedValue(draft);
+    vi.mocked(assignmentsApi.patch).mockResolvedValue(draft);
+    vi.mocked(assignmentsApi.deleteAttachment).mockResolvedValue(undefined);
+    vi.mocked(filesApi.requestUploadUrl).mockResolvedValue({ attachmentId: 'att-1', uploadUrl: 'u', expiresAt: '' });
+    vi.mocked(filesApi.uploadToPresignedUrl).mockRejectedValueOnce(new ApiError('上傳中斷', 0));
+
+    renderWithProviders(<AssignmentsPage />, ['/teacher/assignments']);
+    await user.click(await screen.findByRole('button', { name: '新增作業' }));
+    await user.type(screen.getByLabelText(/作業標題/), '聽力一');
+    await user.selectOptions(screen.getByLabelText('作業類型'), 'LISTENING');
+    await user.click(screen.getByLabelText(/^題目 /));
+    await user.paste('Part 1\n\n1. Where?\nA) Bank\nB) Station\n答案: B');
+    await user.upload(screen.getByLabelText('選擇附件'), new File(['x'], 'a.mp3', { type: 'audio/mpeg' }));
+    await user.click(screen.getByLabelText(/建立後立即發布/));
+    await user.click(screen.getByRole('button', { name: '建立作業' }));
+
+    expect(await screen.findByText('上傳中斷')).toBeInTheDocument();
+    expect(assignmentsApi.create).toHaveBeenCalledWith(
+      'cls-1',
+      expect.objectContaining({
+        type: 'LISTENING',
+        publishNow: false,
+        questions: [{ id: 'q1', passage: 'Part 1', prompt: 'Where?', options: ['Bank', 'Station'], answer: 'B' }],
+      }),
+    );
+    expect(assignmentsApi.deleteAttachment).toHaveBeenCalledWith('asg-new', 'att-1');
+    expect(assignmentsApi.patch).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '儲存變更' }));
+    await waitFor(() => expect(assignmentsApi.patch).toHaveBeenCalledWith('asg-new', { status: 'PUBLISHED' }));
+    expect(assignmentsApi.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('大型考試頁只列考試、只建立考試；作業頁不列考試也不能選考試', async () => {
+    const user = userEvent.setup();
+    mockPage();
+    vi.mocked(assignmentsApi.list).mockResolvedValue({
+      data: [MOCK_ASSIGNMENT_DRAFT, { ...MOCK_ASSIGNMENT_DRAFT, id: 'exam-1', title: '第二次段考', type: 'EXAM' }],
+      pagination: { page: 1, limit: 100, total: 2, totalPages: 1 },
+    });
+    const assignments = renderWithProviders(<AssignmentsPage />, ['/teacher/assignments']);
+    expect((await screen.findAllByText('Unit 1 Essay')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('第二次段考')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '新增作業' }));
+    expect(screen.getByLabelText('作業類型').querySelector('option[value="EXAM"]')).toBeNull();
+    assignments.unmount();
+
+    renderWithProviders(<AssignmentsPage examOnly />, ['/teacher/exams']);
+    expect(await screen.findByRole('heading', { level: 1, name: '大型考試' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(assignmentsApi.list).toHaveBeenLastCalledWith('cls-1', expect.objectContaining({ type: 'EXAM' })),
+    );
+    expect((await screen.findAllByText('第二次段考')).length).toBeGreaterThan(0);
+    vi.mocked(assignmentsApi.create).mockResolvedValue({ ...MOCK_ASSIGNMENT_DRAFT, type: 'EXAM' });
+    await user.click(screen.getByRole('button', { name: '新增考試' }));
+    expect(screen.queryByLabelText('作業類型')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/考試標題/), '期末考');
+    await user.type(screen.getByLabelText(/作答時間，分鐘/), '50');
+    await user.click(screen.getByLabelText(/^題目 /));
+    await user.paste('1. Pick\nA) x\nB) y\n答案: A');
+    await user.click(screen.getByRole('button', { name: '建立考試' }));
+    await waitFor(() =>
+      expect(assignmentsApi.create).toHaveBeenCalledWith(
+        'cls-1',
+        expect.objectContaining({ type: 'EXAM', title: '期末考', durationMinutes: 50 }),
+      ),
+    );
+  });
+
+  it('上傳考卷檔案：文字接在題目欄後面，提醒沒讀入的圖片；讀不出來時保留原本內容', async () => {
+    const user = userEvent.setup();
+    mockPage();
+    renderWithProviders(<AssignmentsPage examOnly />, ['/teacher/exams']);
+    await user.click(await screen.findByRole('button', { name: '新增考試' }));
+    const box = screen.getByLabelText(/^題目 /);
+    await user.click(screen.getByText('可以使用的排版方式'));
+    await user.click(screen.getByRole('button', { name: '插入範例：一般選擇題' }));
+    expect(screen.getByText(/已讀到 1 題/)).toBeInTheDocument();
+
+    vi.mocked(assignmentsApi.extractQuestions).mockResolvedValueOnce({
+      text: '2. Pick one\n(A) x (B) y\n答案: A',
+      imageCount: 2,
+    });
+    const upload = screen.getByLabelText('上傳考卷檔案');
+    await user.upload(upload, new File(['x'], '段考.docx'));
+    expect(await screen.findByText(/已讀入「段考.docx」.*有 2 張圖片沒有讀入/)).toBeInTheDocument();
+    expect(screen.getByText(/已讀到 2 題/)).toBeInTheDocument();
+
+    vi.mocked(assignmentsApi.extractQuestions).mockRejectedValueOnce(new ApiError('檔案裡讀不到文字。', 422));
+    await user.upload(upload, new File(['x'], '模糊.jpg', { type: 'image/jpeg' }));
+    expect(await screen.findByText('檔案裡讀不到文字。')).toBeInTheDocument();
+    expect((box as HTMLTextAreaElement).value).toContain('Pick one');
+  });
+
+  it('分組：帶出目前組別，依數字送出，空白的學生不編組', async () => {
+    const user = userEvent.setup();
+    mockPage({ ...MOCK_ASSIGNMENT_DRAFT, groups: [{ name: '第 2 組', studentIds: ['stu-0'] }] });
+    vi.mocked(assignmentsApi.setGroups).mockResolvedValue(MOCK_ASSIGNMENT_DRAFT);
+
+    renderWithProviders(<AssignmentsPage />, ['/teacher/assignments']);
+    expect(await screen.findByText('甲')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '分組（1 組）' }));
+    expect(screen.getByLabelText('甲')).toHaveValue(2);
+    await user.type(screen.getByLabelText('乙'), '2');
+    await user.click(screen.getByRole('button', { name: '儲存' }));
+    await waitFor(() =>
+      expect(assignmentsApi.setGroups).toHaveBeenCalledWith('asg-1', [
+        { name: '第 2 組', studentIds: ['stu-0', 'stu-1'] },
+      ]),
+    );
   });
 });
 

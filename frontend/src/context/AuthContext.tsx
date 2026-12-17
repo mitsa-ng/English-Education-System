@@ -8,7 +8,6 @@ import React, {
 } from 'react';
 import { apiClient } from '../api/client';
 import { authApi } from '../api/auth';
-import { serverManager } from '../api/serverManager';
 
 export type UserRole = 'TEACHER' | 'STUDENT' | 'ASSISTANT';
 
@@ -86,8 +85,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
   useEffect(() => {
     if (apiBaseUrl) {
       apiClient.setBaseUrl(apiBaseUrl);
-    } else {
-      serverManager.syncClientBaseUrl();
     }
   }, [apiBaseUrl]);
 
@@ -191,27 +188,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
 
     return () => {
       unsubscribeToken();
-    };
-  }, [clearRotationTimer]);
-
-  // Isolate auth state when active server changes via serverManager
-  useEffect(() => {
-    const unsubscribeServer = serverManager.onActiveServerChange(() => {
-      clearRotationTimer();
-      setAccessTokenState(null);
-      setUser(null);
-      setIsLoading(true);
-      void (async () => {
-        try {
-          await refreshSessionRef.current();
-        } finally {
-          setIsLoading(false);
-        }
-      })();
-    });
-
-    return () => {
-      unsubscribeServer();
     };
   }, [clearRotationTimer]);
 

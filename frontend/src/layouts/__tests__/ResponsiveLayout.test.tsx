@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { matchRoutes, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResponsiveLayout } from '../ResponsiveLayout';
+import { router } from '../../router';
 import { RouteGuard } from '../../components/auth/RouteGuard';
 import { notificationsApi } from '../../api/notifications';
 import type { AuthContextValue } from '../../context/AuthContext';
@@ -55,6 +56,7 @@ describe('ResponsiveLayout & RouteGuard', () => {
       '/teacher',
       '/teacher/classes',
       '/teacher/assignments',
+      '/teacher/exams',
       '/teacher/grading',
       '/teacher/gradebook',
       '/teacher/announcements',
@@ -89,6 +91,7 @@ describe('ResponsiveLayout & RouteGuard', () => {
     const expectedPaths = [
       '/student',
       '/student/assignments',
+      '/student/exams',
       '/student/materials',
       '/student/submissions',
       '/student/notifications',
@@ -99,6 +102,18 @@ describe('ResponsiveLayout & RouteGuard', () => {
     }
     expect(screen.getByTitle('切換教師伺服器')).toBeInTheDocument();
     expect(screen.getByLabelText('通知 (3 則未讀)')).toBeInTheDocument();
+  });
+
+  it.each(['TEACHER', 'STUDENT'] as const)('%s 側邊欄的每個連結都有對應頁面', (role) => {
+    mockUseAuth.mockReturnValue(makeAuth({ user: { id: 'u1', role, name: '使用者' } }));
+    render(
+      <MemoryRouter>
+        <ResponsiveLayout unreadNotificationCount={0} />
+      </MemoryRouter>,
+    );
+    const hrefs = [...document.querySelectorAll('aside a, nav a')].map((a) => a.getAttribute('href')!);
+    expect(hrefs.length).toBeGreaterThan(5);
+    expect(hrefs.filter((h) => matchRoutes(router.routes, h)?.at(-1)?.route.path === '*')).toEqual([]);
   });
 
   it('enforces RouteGuard authentication, role, and guestOnly rules', () => {

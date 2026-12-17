@@ -28,6 +28,27 @@ export const submissionsApi = {
     );
   },
 
+  /** 全班名單；超過一頁（100 人）時讀完所有頁。 */
+  async listAllByAssignment(assignmentId: string): Promise<SubmissionRow[]> {
+    const rows: SubmissionRow[] = [];
+    for (let page = 1, totalPages = 1; page <= totalPages; page += 1) {
+      const res = await submissionsApi.listByAssignment(assignmentId, { page, limit: 100 });
+      rows.push(...res.data);
+      totalPages = res.pagination.totalPages;
+    }
+    return rows;
+  },
+
+  /** 開始考試；已經開始過則回傳同一份。 */
+  async startExam(assignmentId: string): Promise<SubmissionDetail> {
+    return apiClient.post<SubmissionDetail>(`/assignments/${assignmentId}/start`);
+  },
+
+  /** 一次發還所有已批改的提交。 */
+  async returnAllGraded(assignmentId: string): Promise<{ returned: number }> {
+    return apiClient.post<{ returned: number }>(`/assignments/${assignmentId}/return`);
+  },
+
   /**
    * List all of the current student's own submissions.
    */

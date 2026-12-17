@@ -102,7 +102,9 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <TeacherDashboardPage /> },
       { path: 'classes', element: <ClassesPage /> },
-      { path: 'assignments', element: <AssignmentsPage /> },
+      // key 不同，切換兩頁時才不會沿用對方的表單與選取狀態
+      { path: 'assignments', element: <AssignmentsPage key="assignments" /> },
+      { path: 'exams', element: <AssignmentsPage key="exams" examOnly /> },
       { path: 'grading', element: <GradingWorkspacePage /> },
       { path: 'grading/:assignmentId', element: <GradingWorkspacePage /> },
       { path: 'gradebook', element: <GradebookPage /> },
@@ -123,7 +125,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <StudentDashboardPage /> },
       { path: 'servers', element: <ServerManagerPage /> },
-      { path: 'assignments', element: <StudentAssignmentsPage /> },
+      { path: 'assignments', element: <StudentAssignmentsPage key="assignments" /> },
+      { path: 'exams', element: <StudentAssignmentsPage key="exams" examOnly /> },
       { path: 'materials', element: <MaterialsPage /> },
       { path: 'submissions', element: <StudentSubmissionsPage /> },
       { path: 'notifications', element: <StudentNotificationsPage /> },

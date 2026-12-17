@@ -34,6 +34,22 @@ export class SubmissionsController {
     return this.submissions.submit(user, assignmentId, dto);
   }
 
+  @Post('assignments/:assignmentId/start')
+  @Roles('STUDENT')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '開始考試並起算時限（重複呼叫回傳同一份）' })
+  async startExam(@CurrentUser() user: AuthenticatedUser, @Param('assignmentId') assignmentId: string) {
+    return this.submissions.startExam(user, assignmentId);
+  }
+
+  @Post('assignments/:assignmentId/return')
+  @Roles('TEACHER', 'ASSISTANT')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '一次發還所有已批改的提交' })
+  async returnGraded(@CurrentUser() user: AuthenticatedUser, @Param('assignmentId') assignmentId: string) {
+    return this.submissions.returnGraded(user, assignmentId);
+  }
+
   // 必須放在 submissions/:submissionId 之前，否則 mine 會被當成 id
   @Get('submissions/mine')
   @Roles('STUDENT')

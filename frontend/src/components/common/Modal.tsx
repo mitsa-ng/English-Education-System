@@ -179,7 +179,8 @@ export const Modal: React.FC<ModalProps> = ({
           </div>
         )}
 
-        <div className="px-6 py-4 overflow-y-auto flex-1 text-on-surface text-sm">
+        {/* relative：讓 sr-only 的檔案欄位跟著這層捲動，否則會撐高外層，聚焦時整個視窗被捲走 */}
+        <div className="relative px-6 py-4 overflow-y-auto flex-1 text-on-surface text-sm">
           {children}
         </div>
 

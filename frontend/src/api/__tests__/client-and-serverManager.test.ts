@@ -117,41 +117,63 @@ describe('apiClient & serverManager', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
-  it('isolates auth state and updates apiClient baseUrl on serverManager switch & update', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({
-        serverName: 'Ms. Lin Class',
-        teacherName: 'Lin',
-        apiVersion: 'v1',
-      }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
+  describe('serverManager：每位老師一個站', () => {
+    const assign = vi.fn();
+    const realLocation = window.location;
+    const openAt = (href: string) => {
+      const { origin, pathname, search, hash } = new URL(href);
+      vi.stubGlobal('location', { origin, pathname, search, hash, href, assign });
+    };
+    const sites: Record<string, string> = { 'https://lin.example': '林老師', 'https://wang.example': '王老師' };
 
-    const added = await serverManager.addServer({ url: 'https://lin.example.edu/' });
-    expect(added.url).toBe('https://lin.example.edu');
-    expect(added.name).toBe('Ms. Lin Class');
-
-    apiClient.setAccessToken('server-a-token');
-    const listener = vi.fn();
-    const unsub = serverManager.onActiveServerChange(listener);
-
-    serverManager.setActiveServer(added.id);
-    expect(apiClient.getAccessToken()).toBeNull();
-    expect(apiClient.getBaseUrl()).toBe('https://lin.example.edu/v1');
-    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ id: added.id }));
-
-    const updated = serverManager.updateServer(added.id, {
-      name: 'Ms. Lin Updated',
-      url: 'https://lin2.example.edu/',
+    beforeEach(() => {
+      localStorage.clear();
+      assign.mockClear();
+      vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const origin = String(input).replace('/v1/discovery', '') || window.location.origin;
+          return jsonResponse({ serverName: sites[origin] ?? origin, apiVersion: 'v1' });
+        }),
+      );
     });
-    expect(updated.name).toBe('Ms. Lin Updated');
-    expect(apiClient.getBaseUrl()).toBe('https://lin2.example.edu/v1');
+    afterEach(() => {
+      vi.stubGlobal('location', realLocation);
+    });
 
-    // Default server cannot be removed
-    serverManager.removeServer('default');
-    expect(serverManager.getServers().some((s) => s.id === 'default')).toBe(true);
+    it('切換＝前往對方網址並帶上清單；到了那邊清單接得起來，自己的站不重複', async () => {
+      openAt('https://wang.example/student');
+      await serverManager.initialize();
+      expect(serverManager.getActiveServer().name).toBe('王老師');
+      const lin = await serverManager.addServer({ url: 'https://lin.example/' });
+      serverManager.setActiveServer(lin.id);
+      const target = assign.mock.calls[0][0] as string;
+      expect(target.startsWith('https://lin.example/#stations=')).toBe(true);
+      expect(apiClient.getBaseUrl()).toBe('/v1');
 
-    unsub();
+      localStorage.clear(); // 另一個網域看不到原本的清單
+      openAt(target);
+      await serverManager.initialize();
+      expect(serverManager.getServers().map((s) => [s.name, s.url])).toEqual([
+        ['林老師', ''],
+        ['王老師', 'https://wang.example'],
+      ]);
+      await serverManager.initialize();
+      expect(serverManager.getServers()).toHaveLength(2);
+    });
+
+    it('帶進來的清單只收 http/https 網址，壞資料不會讓 App 打不開', async () => {
+      const bad = ['javascript:alert(1)', 'file:///etc', 5, 'https://lin.example/evil?x=1'];
+      openAt(`https://wang.example/#stations=${encodeURIComponent(JSON.stringify(bad))}`);
+      await serverManager.initialize();
+      expect(serverManager.getServers().map((s) => s.url)).toEqual(['', 'https://lin.example']);
+      openAt('https://wang.example/#stations=%7Bbroken');
+      await serverManager.initialize();
+      expect(serverManager.getServers()).toHaveLength(2);
+      serverManager.removeServer('default');
+      expect(serverManager.getActiveServer().id).toBe('default');
+    });
   });
 
   it('unwraps { data } envelopes in gradesApi and analysisApi', async () => {

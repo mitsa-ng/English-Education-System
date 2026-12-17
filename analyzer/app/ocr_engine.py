@@ -25,6 +25,7 @@ All coordinates are in PDF point-space (origin = top-left, 1 pt = 1/72 inch).
 """
 
 import fitz  # PyMuPDF ≥ 1.23
+import importlib.util
 import logging
 import numpy as np
 from PIL import Image
@@ -36,6 +37,9 @@ from .language_prompts import (
 )
 
 logger = logging.getLogger(__name__)
+
+# 免費雲端的記憶體放不下辨識模型，那種映像檔沒有裝 rapidocr
+HAS_OCR = importlib.util.find_spec("rapidocr") is not None
 
 
 def load_rapidocr_engine(use_gpu: bool = True, langs: list = None):
@@ -94,6 +98,7 @@ def _spell_correct_word(word: str) -> str:
 DIGITAL_THRESHOLD = 15      # native word count ≥ this → treat page as digital
 DIGITAL_DPI       = 150     # render resolution for digital pages
 SCAN_DPI          = 300     # render resolution for scanned / handwritten pages
+MAX_RENDER_PX     = 4000    # longest side of a rendered page (A4 @ 300 DPI = 3508)
 USE_GPU           = True    # attempt GPU; falls back gracefully to CPU
 CONFIDENCE_THRESHOLD = 0.4
 
@@ -167,7 +172,8 @@ class OCREngine:
         """
         Render page → RapidOCR → scale boxes to PDF point-space.
         """
-        zoom   = dpi / 72
+        # 手機照片沒有 DPI 資訊時頁面會有幾千 pt，照 300 DPI 放大會吃掉數百 MB 記憶體
+        zoom   = min(dpi / 72, MAX_RENDER_PX / max(page.rect.width, page.rect.height))
         mat    = fitz.Matrix(zoom, zoom)
         pix    = page.get_pixmap(matrix=mat, alpha=False)
         img    = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
@@ -228,6 +234,8 @@ class OCREngine:
         re-routed to RapidOCR even if the raw count passes the threshold.
         """
         native = self._extract_digital(page)
+        if not HAS_OCR:
+            return native
 
         if len(native) >= DIGITAL_THRESHOLD:
             # guard against handwritten pages with embedded page furniture

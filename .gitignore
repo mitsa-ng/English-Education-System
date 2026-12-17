@@ -11,3 +11,4 @@ analyzer/__pycache__/
 .ruff_cache/
 .DS_Store
 *.tsbuildinfo
+deploy/backups/

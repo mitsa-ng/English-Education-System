@@ -71,7 +71,7 @@ export interface FileAnalysisInput {
   llmConfig?: LlmConfigPayload;
 }
 
-export type QuestionAssignmentType = 'MULTIPLE_CHOICE' | 'SEMANTIC' | 'PRAGMATIC' | 'READING';
+export type QuestionAssignmentType = 'MULTIPLE_CHOICE' | 'SEMANTIC' | 'PRAGMATIC' | 'READING' | 'LISTENING' | 'EXAM';
 
 export interface QuestionAssistInput {
   assignmentType: QuestionAssignmentType;
@@ -104,6 +104,18 @@ export interface QuestionAssistOutput {
   };
 }
 
+export interface ExtractTextInput {
+  data: Uint8Array;
+  filename: string;
+  mimeType: string;
+}
+
+export interface ExtractTextOutput {
+  text: string;
+  /** 檔案裡沒有讀入的圖片張數。 */
+  imageCount: number;
+}
+
 export interface EngineHealth {
   ollama: 'reachable' | 'unreachable';
   model: string;
@@ -116,6 +128,8 @@ export interface AnalysisEngine {
   healthCheck(): Promise<EngineHealth>;
   analyzeText(input: TextAnalysisInput): Promise<AnalysisOutput>;
   analyzeFile(input: FileAnalysisInput): Promise<FileAnalysisOutput>;
+  /** 讀出考卷檔案的文字；檔案有問題時丟出帶使用者訊息的例外。 */
+  extractText?(file: ExtractTextInput): Promise<ExtractTextOutput>;
   testConnection?(llmConfig: LlmConfigPayload): Promise<TestConnectionResult>;
   assistQuestions?(input: QuestionAssistInput): Promise<QuestionAssistOutput>;
 }

@@ -249,7 +249,7 @@ export function StudentSubmissionsPage(): React.ReactElement {
       );
       setProgress(progressRes.status === 'fulfilled' ? progressRes.value : null);
       if (mineRes.status === 'rejected') throw mineRes.reason;
-      const loaded = mineRes.value;
+      const loaded = mineRes.value.filter((s) => s.status !== 'IN_PROGRESS');
       setSubmissions(loaded);
 
       if (querySubId && loaded.some((s) => s.id === querySubId)) {
@@ -287,6 +287,9 @@ export function StudentSubmissionsPage(): React.ReactElement {
     () => submissions.find((s) => s.id === selectedSubmissionId) ?? null,
     [submissions, selectedSubmissionId],
   );
+
+  // 整份空白的考卷沒有 answers，但仍是題目型
+  const isQuestionWork = Boolean(selectedSubmission?.answers || selectedSubmission?.questions?.length);
 
   // Load AI analysis details whenever selected submission changes
   const loadAnalysisForSubmission = useCallback(async (submissionId: string) => {
@@ -694,11 +697,11 @@ export function StudentSubmissionsPage(): React.ReactElement {
                         <Card className="rounded-[20px] border-outline-variant">
                           <CardHeader bordered>
                             <CardTitle className="text-base">
-                              {selectedSubmission.answers ? '我的作答' : '提交原文內容'}
+                              {isQuestionWork ? '我的作答' : '提交原文內容'}
                             </CardTitle>
                           </CardHeader>
                           <CardContent>
-                            {selectedSubmission.answers ? (
+                            {isQuestionWork ? (
                               <ol className="space-y-2 text-sm text-on-surface">
                                 {(selectedSubmission.questions ?? []).map((q, i) => (
                                   <li key={q.id} className="rounded-2xl bg-surface-container p-3.5">
@@ -724,7 +727,7 @@ export function StudentSubmissionsPage(): React.ReactElement {
                         </Card>
 
                         {/* AI Analysis Panel：題目型作業的 AI 建議只給老師，學生看老師的分數與評語 */}
-                        {!selectedSubmission.answers && (
+                        {!isQuestionWork && (
                         <Card className="rounded-[20px] border-outline-variant">
                           <CardHeader
                             bordered

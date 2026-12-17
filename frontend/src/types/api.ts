@@ -205,12 +205,16 @@ export type AssignmentType =
   | 'MULTIPLE_CHOICE'
   | 'SEMANTIC'
   | 'PRAGMATIC'
-  | 'READING';
+  | 'READING'
+  | 'LISTENING'
+  | 'EXAM';
 
 /** 題目；answer（選擇題代號或參考答案）只有教師端拿得到。 */
 export interface AssignmentQuestion {
   id: string;
   prompt: string;
+  /** 題組文章或大題說明，顯示在這一題之前。 */
+  passage?: string;
   options?: string[];
   answer?: string;
   points?: number;
@@ -228,12 +232,25 @@ export interface AssignmentSummary {
   pendingGradingCount?: number;
   description?: string | null;
   questions?: AssignmentQuestion[] | null;
+  attachments?: AttachmentInfo[];
+  opensAt?: string | null;
+  durationMinutes?: number | null;
+  /** 以下三欄只有教師端拿得到。 */
+  shuffleQuestions?: boolean;
+  extraMinutes?: Record<string, number>;
+  groups?: AssignmentGroup[];
   createdAt: string;
+}
+
+export interface AssignmentGroup {
+  name: string;
+  studentIds: string[];
 }
 
 export interface AssignmentDetail extends AssignmentSummary {
   publishedAt?: string | null;
-  attachments?: AttachmentInfo[];
+  /** 學生端：自己的組別與組員姓名。 */
+  group?: { name: string; members: string[] } | null;
 }
 
 export interface CreateAssignmentRequest {
@@ -242,6 +259,9 @@ export interface CreateAssignmentRequest {
   type: AssignmentType;
   questions?: AssignmentQuestion[];
   dueAt?: string | null;
+  opensAt?: string | null;
+  durationMinutes?: number | null;
+  shuffleQuestions?: boolean;
   publishNow?: boolean;
 }
 
@@ -250,6 +270,10 @@ export interface UpdateAssignmentRequest {
   description?: string;
   questions?: AssignmentQuestion[];
   dueAt?: string | null;
+  opensAt?: string | null;
+  durationMinutes?: number | null;
+  shuffleQuestions?: boolean;
+  extraMinutes?: Record<string, number>;
   status?: AssignmentStatus;
 }
 
@@ -257,13 +281,15 @@ export interface ListAssignmentsQuery {
   page?: number;
   limit?: number;
   status?: AssignmentStatus;
+  type?: AssignmentType;
 }
 
 // ============================================================================
 // Submission Models
 // ============================================================================
 
-export type SubmissionStatus = 'PENDING' | 'SUBMITTED' | 'GRADED' | 'RETURNED';
+/** IN_PROGRESS 只有考試會出現：已開始作答、還沒交卷。 */
+export type SubmissionStatus = 'PENDING' | 'IN_PROGRESS' | 'SUBMITTED' | 'GRADED' | 'RETURNED';
 
 export interface SubmissionRow {
   submissionId?: string | null;
@@ -274,6 +300,9 @@ export interface SubmissionRow {
   submittedAt?: string | null;
   grade?: number | null;
   hasAnalysis?: boolean;
+  groupName?: string | null;
+  /** 考試中離開畫面的次數。 */
+  leaveCount?: number;
 }
 
 export interface SubmissionDetail {
@@ -289,6 +318,11 @@ export interface SubmissionDetail {
   feedback?: string | null;
   attachments?: AttachmentInfo[];
   latestAnalysis?: AnalysisResultSummary | null;
+  /** 考試作答中的剩餘秒數；null 為不限時。 */
+  remainingSeconds?: number | null;
+  /** 考試：選擇題自動計分小計與離開畫面次數（僅教師端）。 */
+  objectiveScore?: { earned: number; total: number };
+  leaveCount?: number;
 }
 
 export interface MySubmission extends SubmissionDetail {
@@ -301,6 +335,11 @@ export interface SubmitAssignmentRequest {
   content?: string;
   answers?: Record<string, string>;
   newAttachmentIds?: string[];
+  /** 小組作業：畫面上那一版的 submittedAt，避免蓋掉組員剛交的內容。 */
+  basedOn?: string | null;
+  /** 考試：存檔但不交卷。 */
+  draft?: boolean;
+  leaves?: number;
 }
 
 export interface GradeSubmissionRequest {
@@ -631,6 +670,9 @@ export interface DiscoveryInfo {
   softwareVersion?: string;
   description?: string;
   features?: string[];
+  /** 還沒有老師註冊的新站。 */
+  needsSetup?: boolean;
+  teacherSignupOpen?: boolean;
 }
 
 export interface HealthInfo {

@@ -28,6 +28,12 @@ export const QuestionAssistReview: React.FC<Props> = ({ questions, answers, item
         const verdict = item?.verdict ? VERDICT_META[item.verdict] : null;
         return (
           <li key={q.id} className="rounded-xl border border-outline-variant bg-surface-container/60 p-4 text-sm">
+            {q.passage && (
+              <details className="mb-3 border-b border-outline-variant pb-3 text-on-surface">
+                <summary className="cursor-pointer font-semibold">題組文章</summary>
+                <p className="mt-2 whitespace-pre-wrap leading-relaxed">{q.passage}</p>
+              </details>
+            )}
             <div className="flex flex-wrap items-start justify-between gap-2">
               <p className="whitespace-pre-wrap font-semibold text-on-surface">
                 {qi + 1}. {q.prompt}

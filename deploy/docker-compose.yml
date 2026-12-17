@@ -1,0 +1,146 @@
+# 老師自己的站：不用改任何設定，直接啟動。密鑰在第一次啟動時自動產生並保存。
+#   啟動：docker compose up -d     更新：docker compose pull && docker compose up -d
+# 有網域時在同一個資料夾建 .env，寫 DOMAIN=class.example.com 與 COOKIE_SECURE=true，會自動申請 HTTPS。
+name: english-class
+
+services:
+  # 只跑一次：密鑰已存在就不動，否則重新啟動會讓大家登出、資料庫連不上
+  setup:
+    image: postgres:16-alpine
+    restart: "no"
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        [ -s /secrets/app.env ] && exit 0
+        key() { od -An -v -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+        pg=$$(key)
+        files=$$(key)
+        printf '%s' "$$pg" > /secrets/postgres
+        {
+          echo "export JWT_SECRET=$$(key)"
+          echo "export ANALYZER_INTERNAL_TOKEN=$$(key)"
+          echo "export MINIO_SECRET_KEY=$$files"
+          echo "export MINIO_ROOT_PASSWORD=$$files"
+          echo "export PGPASSWORD=$$pg"
+          echo "export DATABASE_URL=postgresql://postgres:$$pg@postgres:5432/ees"
+        } > /secrets/app.env.tmp
+        mv /secrets/app.env.tmp /secrets/app.env
+    volumes:
+      - secrets:/secrets
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    environment:
+      POSTGRES_DB: ees
+      POSTGRES_PASSWORD_FILE: /secrets/postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - secrets:/secrets:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ees"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: pgsty/minio:latest
+    restart: unless-stopped
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    entrypoint: ["sh", "-c", ". /secrets/app.env && exec minio server /data"]
+    command: []
+    environment:
+      MINIO_ROOT_USER: english-class
+    volumes:
+      - miniodata:/data
+      - secrets:/secrets:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 讀考卷檔案與 AI 批改；AI 供應商由老師在網頁的「AI 服務設定」連結
+  analyzer:
+    image: ghcr.io/mitsa-ng/english-education-system/analyzer:${VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    entrypoint: ["sh", "-c", ". /secrets/app.env && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]
+    command: []
+    volumes:
+      - secrets:/secrets:ro
+
+  backend:
+    image: ghcr.io/mitsa-ng/english-education-system/backend:${VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    entrypoint: ["sh", "-c", ". /secrets/app.env && ./node_modules/.bin/prisma migrate deploy && exec node dist/main.js"]
+    command: []
+    environment:
+      NODE_ENV: production
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ALLOW_TEACHER_SIGNUP: ${ALLOW_TEACHER_SIGNUP:-false}
+      SERVER_NAME: ${SERVER_NAME:-}
+      SCHOOL: ${SCHOOL:-}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_URL: /
+      MINIO_ACCESS_KEY: english-class
+      ANALYZER_URL: http://analyzer:8000
+    volumes:
+      - secrets:/secrets:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  # 唯一對外開放的服務
+  web:
+    image: ghcr.io/mitsa-ng/english-education-system/frontend:${VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy_data:/data
+
+  # 每天備份到旁邊的 backups 資料夾；檔名是星期幾（1 到 7），所以固定保留最近 7 天
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        . /secrets/app.env
+        while true; do
+          day=$$(date +%u)
+          if pg_dump -h postgres -U postgres -d ees -Fc -f /backups/.database.tmp && tar -czf /backups/.files.tmp -C /files .; then
+            mv /backups/.database.tmp "/backups/database-$$day.dump"
+            mv /backups/.files.tmp "/backups/files-$$day.tar.gz"
+          else
+            echo "backup failed, retry in 24 hours" >&2
+          fi
+          sleep 86400
+        done
+    volumes:
+      - ./backups:/backups
+      - miniodata:/files:ro
+      - secrets:/secrets:ro
+
+volumes:
+  secrets:
+  pgdata:
+  miniodata:
+  caddy_data:

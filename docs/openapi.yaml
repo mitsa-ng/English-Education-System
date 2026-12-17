@@ -112,6 +112,36 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /v1/update:
+    get:
+      tags: [Discovery]
+      operationId: getUpdateInfo
+      summary: 目前版本與更新方式（僅第一位註冊的老師）
+      responses:
+        "200":
+          description: 版本與更新方式
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpdateInfo" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Discovery]
+      operationId: startUpdate
+      summary: 請 Render 換成最新版（僅第一位註冊的老師）
+      description: 只有設定了 RENDER_DEPLOY_HOOK 的站可用。完成後 discovery 的 softwareVersion 會改變。
+      responses:
+        "204":
+          description: Render 已接受
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503":
+          description: Render 沒有接受
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /v1/auth/register:
     post:
       tags: [Auth]
@@ -1825,6 +1855,18 @@ components:
           example: [essay-analysis, backup]
         needsSetup: { type: boolean, description: 還沒有老師註冊，這是新站 }
         teacherSignupOpen: { type: boolean, description: 是否還能註冊老師帳號 }
+
+    UpdateInfo:
+      type: object
+      required: [version, method, canBackup, renderUrl]
+      properties:
+        version: { type: string, example: 1.0.0, description: 0.1.0 代表自己建置的 }
+        method:
+          type: string
+          enum: [button, render, launcher, source]
+          description: button 可以直接更新；render 還沒設定部署網址；launcher 用啟動檔更新；source 自己建置的
+        canBackup: { type: boolean, description: 能不能從網頁下載備份 }
+        renderUrl: { type: string, nullable: true }
 
     AuthTokens:
       type: object

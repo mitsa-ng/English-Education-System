@@ -1,5 +1,5 @@
 import { apiClient, ApiError } from './client';
-import type { DiscoveryInfo, HealthInfo } from '../types/api';
+import type { DiscoveryInfo, HealthInfo, UpdateInfo } from '../types/api';
 
 /**
  * Server Discovery and Health Check Service
@@ -38,6 +38,16 @@ export const discoveryApi = {
   /** 整站資料庫備份；只有站長（第一位老師）能下載。 */
   downloadBackup(): Promise<Blob> {
     return apiClient.get<Blob>('/backup', { responseType: 'blob' });
+  },
+
+  /** 目前版本與更新方式；只有站長能看。 */
+  getUpdateInfo(): Promise<UpdateInfo> {
+    return apiClient.get<UpdateInfo>('/update');
+  },
+
+  /** 請 Render 換成最新版；只有站長能按。 */
+  startUpdate(): Promise<void> {
+    return apiClient.post<void>('/update');
   },
 
   /**

@@ -20,7 +20,12 @@ const envSchema = z.object({
   TEACHER_NAME: z.string().default(''),
   SCHOOL: z.string().default(''),
   SERVER_DESCRIPTION: z.string().default(''),
+  /** 發版時寫進映像檔；0.1.0 代表自己建置的。 */
   SOFTWARE_VERSION: z.string().default('0.1.0'),
+  /** Render 自動提供。 */
+  RENDER_SERVICE_ID: z.string().optional(),
+  /** Render 的 Deploy Hook 網址；設定後站長可以在網頁按按鈕更新。 */
+  RENDER_DEPLOY_HOOK: z.string().optional(),
   /** 一站一位老師：第一位註冊後就關閉老師註冊。學校共用一站時設 true。 */
   ALLOW_TEACHER_SIGNUP: z
     .enum(['true', 'false'])

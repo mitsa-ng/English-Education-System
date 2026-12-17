@@ -58,6 +58,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 目前版本與更新方式（僅第一位註冊的老師） */
+        get: operations["getUpdateInfo"];
+        put?: never;
+        /**
+         * 請 Render 換成最新版（僅第一位註冊的老師）
+         * @description 只有設定了 RENDER_DEPLOY_HOOK 的站可用。完成後 discovery 的 softwareVersion 會改變。
+         */
+        post: operations["startUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/register": {
         parameters: {
             query?: never;
@@ -1048,6 +1069,21 @@ export interface components {
             /** @description 是否還能註冊老師帳號 */
             teacherSignupOpen?: boolean;
         };
+        UpdateInfo: {
+            /**
+             * @description 0.1.0 代表自己建置的
+             * @example 1.0.0
+             */
+            version: string;
+            /**
+             * @description button 可以直接更新；render 還沒設定部署網址；launcher 用啟動檔更新；source 自己建置的
+             * @enum {string}
+             */
+            method: "button" | "render" | "launcher" | "source";
+            /** @description 能不能從網頁下載備份 */
+            canBackup: boolean;
+            renderUrl: string | null;
+        };
         AuthTokens: {
             /** @description JWT，15 分鐘效期 */
             accessToken: string;
@@ -1849,6 +1885,58 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description 備份沒有完成 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getUpdateInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本與更新方式 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateInfo"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    startUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Render 已接受 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Render 沒有接受 */
             503: {
                 headers: {
                     [name: string]: unknown;

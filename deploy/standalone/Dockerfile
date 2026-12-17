@@ -36,5 +36,8 @@ RUN node --version && pg_dump --version && cd /analyzer && ANALYZER_INTERNAL_TOK
 
 ENV NODE_ENV=production PORT=3000 WEB_ROOT=/app/web MINIO_UPLOAD_URL=/ COOKIE_SECURE=true BCRYPT_ROUNDS=10 \
     ANALYZER_URL=http://127.0.0.1:8000
+# 放最後面：每次發版都會變，放前面會讓上面的快取失效
+ARG VERSION=0.1.0
+ENV SOFTWARE_VERSION=$VERSION
 EXPOSE 3000
 CMD ["sh", "/start.sh"]

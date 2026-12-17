@@ -21,3 +21,18 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
     })),
   });
 }
+
+if (typeof window !== 'undefined' && !window.IntersectionObserver) {
+  window.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+}
+
+if (typeof window !== 'undefined' && !('speechSynthesis' in window)) {
+  Object.assign(window, {
+    speechSynthesis: { speak() {}, cancel() {} },
+    SpeechSynthesisUtterance: class {},
+  });
+}

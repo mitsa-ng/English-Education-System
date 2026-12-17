@@ -14,3 +14,4 @@ export * from './files';
 export * from './discovery';
 export * from './serverManager';
 export * from './aiSettings';
+export * from './aiChats';

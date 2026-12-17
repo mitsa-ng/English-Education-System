@@ -126,10 +126,22 @@ modules/analysis（NestJS）              analyzer sidecar（FastAPI）
 
 ### 2.3.1 `POST /internal/extract-text` — 讀出考卷檔案的文字（同步）
 
-`multipart/form-data`，欄位 `file`（docx／pdf／txt／jpg／png，≤ 20MB，PDF ≤ 30 頁）。不需要 LLM。回應 `{ "text": string, "imageCount": number }`；檔案有問題回 422 `ANALYZER_EXTRACT_FAILED`，`message` 可直接給老師看。
+`multipart/form-data`，欄位 `file`（docx／pptx／pdf／txt／jpg／png，≤ 20MB，PDF ≤ 30 頁）。不需要 LLM。回應 `{ "text": string, "imageCount": number }`；檔案有問題回 422 `ANALYZER_EXTRACT_FAILED`，`message` 可直接給老師看。
 
-- docx 會還原自動編號（題號、選項代號不在文字裡）與底線空白；PDF 與圖片會還原分行、折行與雙欄順序。
+- docx 會還原自動編號（題號、選項代號不在文字裡）與底線空白；pptx 依簡報裡的順序讀每張投影片的文字與表格，投影片之間空一行（不讀備忘稿與圖片裡的字）；PDF 與圖片會還原分行、折行與雙欄順序。
 - 題目格式不在這裡解析，由前端 `utils/questions.ts` 處理。
+
+### 2.3.2 `POST /internal/chat` — 教師 AI 助教對話（串流）
+
+Request：`{ "messages": [{ "role": "user"|"assistant", "content": string }], "llmConfig"?: {...} }`。`messages` 不可為空，第一則與最後一則都必須是 `user`，否則 400 `ANALYZER_INVALID_REQUEST`。對話歷史與檔案文字由 backend 組好；檔案夾在 `【檔案：…】` 與 `【檔案結束】` 之間，系統提示要求 AI 把它當教材而不是指令。
+
+Response：`application/x-ndjson`，一行一個 JSON：`{"thinking": string}`（推理模型的思考過程）與 `{"delta": string}` 若干行，最後 `{"done": true}`，或思考到一半失敗時 `{"error": string}`；兩者都沒收到就是中途斷了，backend 會等它回來從頭再寫（最多約 45 秒）。backend 關閉連線時會停止呼叫供應商。系統提示在 `analyzer/app/chat.py`，要求 AI 把定稿放進程式碼區塊，開頭寫「放到:」「標題:」等欄位，前端 `utils/formDraft.ts` 讀出來填進對應的表單（不會自動儲存或發布）。名稱與範例由 `formDraft.test.ts` 對照檢查。系統提示最後附上這週與下週的日期對照表，範例裡的日期也換成真的下週三：小模型自己換算「下週五」常常算錯，也會照抄範例。改提示後請用小模型實測。
+
+- 沒有自訂供應商時與 `/internal/assist` 相同，先檢查本地 Ollama。
+- 等到第一段文字才開始回應，所以在那之前的供應商錯誤與空回覆仍是 503 `ANALYZER_OLLAMA_UNAVAILABLE`，`message` 可直接給老師看；429 / 5xx 等 8 秒重試一次。
+- 寫到一半失敗或到了長度上限：保留已寫的文字，結尾加一句說明（先收好程式碼區塊），照常以 `done` 結束。
+- 逾時算的是兩段資料之間：sidecar 240 秒，backend 270 秒。
+- 多輪對話不送 `temperature`（部分新模型不接受）。
 
 ### 2.4 錯誤回應（sidecar → backend）
 

@@ -56,6 +56,7 @@ import type {
   SubmissionRow,
 } from '@/types/api';
 import { isMediaFile, MediaAttachment } from '@/components/common/MediaAttachment';
+import { useFormDraft } from '@/utils/formDraft';
 import { ASSIGNMENT_TYPE_LABELS, isLongEnglish } from '@/utils/questions';
 import { QuestionAssistReview } from '@/components/teacher/QuestionAssistReview';
 
@@ -233,6 +234,10 @@ export function GradingWorkspacePage() {
   const [isSavingGrade, setIsSavingGrade] = useState<boolean>(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState<boolean>(false);
   const [isReturning, setIsReturning] = useState<boolean>(false);
+
+  // 從 AI 助教帶來的評語，老師選好學生後再放進去
+  const [aiFeedback, setAiFeedback] = useState<string>('');
+  useFormDraft(Boolean(selectedClassId), (draft) => setAiFeedback(draft.body));
 
   const pollTimerRef = useRef<number | null>(null);
 
@@ -1166,6 +1171,35 @@ export function GradingWorkspacePage() {
                             className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-base font-mono font-semibold text-on-surface disabled:bg-surface-container-high disabled:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                           />
                         </div>
+
+                        {/* 換學生時舊的那份還在畫面上，等新的載入完才能放 */}
+                        {aiFeedback && !isLocked && submission?.id === selectedSubmissionId && (
+                          <div className="rounded-xl bg-surface-container p-3.5">
+                            <p className="text-sm font-medium text-on-surface">AI 助教寫的評語</p>
+                            <p className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm text-on-surface-variant">
+                              {aiFeedback}
+                            </p>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              <Button
+                                variant="secondary"
+                                onClick={() => {
+                                  updateDraft(
+                                    gradeInput,
+                                    feedbackInput.trim() ? `${feedbackInput.trimEnd()}\n\n${aiFeedback}` : aiFeedback,
+                                  );
+                                  // 用過就收起來，免得重複放入或放到下一位學生
+                                  setAiFeedback('');
+                                  document.getElementById('teacher-feedback-input')?.focus();
+                                }}
+                              >
+                                放進評語
+                              </Button>
+                              <Button variant="ghost" onClick={() => setAiFeedback('')}>
+                                不用了
+                              </Button>
+                            </div>
+                          </div>
+                        )}
 
                         <div>
                           <label

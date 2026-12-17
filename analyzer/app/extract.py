@@ -1,5 +1,5 @@
 """
-extract.py — 把老師的考卷檔案（Word、PDF、圖片、純文字）轉成可貼進題目欄的文字。
+extract.py — 把老師的考卷與教材檔案（Word、PowerPoint、PDF、圖片、純文字）轉成可貼進題目欄的文字。
 
 只負責還原文字與分行；題目格式由前端 utils/questions.ts 解析，老師確認後才存檔。
 """
@@ -18,7 +18,7 @@ MAX_PAGES = 30
 MAX_XML_BYTES = 10 * 1024 * 1024  # 解析後約佔 12 倍記憶體
 IMAGE_EXTS = {"png", "jpg", "jpeg"}
 NO_OCR = "這個站讀不了照片和掃描檔，請改用 Word、TXT 或由 Word 轉出的 PDF。"
-SUPPORTED = {"docx", "pdf", "txt"} | IMAGE_EXTS
+SUPPORTED = {"docx", "pptx", "pdf", "txt"} | IMAGE_EXTS
 
 
 class ExtractError(Exception):
@@ -140,9 +140,11 @@ def _paragraphs(node: ElementTree.Element) -> Iterator[ElementTree.Element]:
 
 
 def _read_xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element | None:
-    if name not in archive.namelist():
+    try:
+        info = archive.getinfo(name)  # namelist() 每次都重建清單，投影片很多時會慢到卡住
+    except KeyError:
         return None
-    if archive.getinfo(name).file_size > MAX_XML_BYTES:
+    if info.file_size > MAX_XML_BYTES:
         raise ExtractError("檔案內容太大，請分成幾份再上傳。")
     return ElementTree.fromstring(archive.read(name))
 
@@ -159,6 +161,44 @@ def _docx(data: bytes) -> Dict[str, Any]:
         text = "".join(_run_text(child) for child in paragraph).strip()
         lines.append(numbering.prefix(paragraph) + text if text else "")
     return {"text": "\n".join(lines), "imageCount": images}
+
+
+# ── PowerPoint ───────────────────────────────────────────────────────────────
+
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+R_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+
+
+def _pptx(data: bytes) -> Dict[str, Any]:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        presentation = _read_xml(archive, "ppt/presentation.xml")
+        rels = _read_xml(archive, "ppt/_rels/presentation.xml.rels")
+        if presentation is None or rels is None:
+            raise ExtractError("這不是有效的 PowerPoint 檔，請用 PowerPoint 另存成 .pptx 再上傳。")
+        targets = {r.get("Id"): r.get("Target", "") for r in rels.findall(f"{REL}Relationship")}
+        # 投影片檔名的編號不等於順序（調過順序後會對不上），以簡報裡的排列為準
+        names = []
+        for slide_id in presentation.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}sldId"):
+            target = targets.get(slide_id.get(R_ID), "")
+            names.append(target.lstrip("/") if target.startswith("/") else f"ppt/{target}")
+        # 每張各自受 _read_xml 限制，投影片很多時總量也要限制，避免壓縮炸彈
+        entries = set(archive.namelist())
+        if sum(archive.getinfo(n).file_size for n in names if n in entries) > MAX_XML_BYTES:
+            raise ExtractError("檔案內容太大，請分成幾份再上傳。")
+        slides = []
+        for name in names:
+            slide = _read_xml(archive, name)
+            if slide is None:
+                continue
+            # 表格的儲存格也是 a:p，一起依文件順序讀出
+            lines = [
+                "".join("\n" if n.tag == f"{A}br" else n.text or "" for n in p.iter() if n.tag in (f"{A}t", f"{A}br")).strip()
+                for p in slide.iter(f"{A}p")
+            ]
+            slides.append("\n".join(line for line in lines if line))
+        images = sum(1 for name in archive.namelist() if name.startswith("ppt/media/"))
+    return {"text": "\n\n".join(slide for slide in slides if slide), "imageCount": images}
 
 
 # ── PDF 與圖片 ───────────────────────────────────────────────────────────────
@@ -265,13 +305,15 @@ def extract_text(data: bytes, filename: str) -> Dict[str, Any]:
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if ext == "doc":
         raise ExtractError("舊版 .doc 讀不了，請用 Word 另存成 .docx 再上傳。")
+    if ext == "ppt":
+        raise ExtractError("舊版 .ppt 讀不了，請用 PowerPoint 另存成 .pptx 再上傳。")
     if ext not in SUPPORTED:
-        raise ExtractError("只支援 Word（.docx）、PDF、TXT 和 JPG、PNG 圖片。")
+        raise ExtractError("只支援 Word（.docx）、PowerPoint（.pptx）、PDF、TXT 和 JPG、PNG 圖片。")
     try:
-        result = _docx(data) if ext == "docx" else _txt(data) if ext == "txt" else _pages(data, ext in IMAGE_EXTS)
+        result = _docx(data) if ext == "docx" else _pptx(data) if ext == "pptx" else _txt(data) if ext == "txt" else _pages(data, ext in IMAGE_EXTS)
     except (zipfile.BadZipFile, ElementTree.ParseError) as exc:
-        raise ExtractError("Word 檔打不開，可能已損壞或有密碼保護。") from exc
-    text = re.sub(r"\n{3,}", "\n\n", result["text"].replace("\r\n", "\n").replace(" ", " ")).strip()
+        raise ExtractError(f"{'PowerPoint' if ext == 'pptx' else 'Word'} 檔打不開，可能已損壞或有密碼保護。") from exc
+    text = re.sub(r"\n{3,}", "\n\n", result["text"].replace("\x00", "").replace("\r\n", "\n").replace(" ", " ")).strip()
     if not text:
         raise ExtractError("檔案裡讀不到文字。如果是照片，請拍清楚一點再試。")
     return {"text": text, "imageCount": result["imageCount"]}

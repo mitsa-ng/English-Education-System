@@ -11,6 +11,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageSquare,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -150,6 +151,16 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
       exact: true,
       icon: <Home className="h-5 w-5 shrink-0" aria-hidden="true" />,
     },
+    ...(user?.role === 'TEACHER'
+      ? [
+          {
+            id: 'teacher-ai-chat',
+            label: 'AI 助教',
+            path: '/teacher/chat',
+            icon: <MessageSquare className="h-5 w-5 shrink-0" aria-hidden="true" />,
+          },
+        ]
+      : []),
     {
       id: 'teacher-classes',
       label: '班級管理',
@@ -252,7 +263,8 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
     customNavItems || (isTeacherRole ? defaultTeacherNav : defaultStudentNav);
 
   // Mobile bottom nav shows up to 5 primary destinations to avoid crowding/overflow on 375px screens
-  const bottomNavItems = effectiveNavItems.slice(0, 5);
+  // AI 助教不佔底部列：手機從抽屜進入，底部維持原本的五個
+  const bottomNavItems = effectiveNavItems.filter((item) => item.id !== 'teacher-ai-chat').slice(0, 5);
 
   const isNavItemActive = (item: NavItemConfig): boolean => {
     if (item.exact) {
@@ -281,6 +293,9 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
       : containerMaxWidth === 'full'
         ? 'max-w-full'
         : 'max-w-[1440px]';
+
+  // 對話頁自己排滿整個高度、自己捲動
+  const isFullHeight = location.pathname.startsWith('/teacher/chat');
 
   const roleLabel =
     user?.role === 'TEACHER' ? '教師' : user?.role === 'ASSISTANT' ? '助教' : '學生';
@@ -468,8 +483,10 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
           <div className="flex-1 flex flex-col w-full min-w-0 min-h-0 overflow-y-auto overflow-x-hidden bg-surface md:rounded-[24px] md:border md:border-outline-variant/40">
             <main
               className={cn(
-                'w-full flex-1 mx-auto outline-none px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-8',
-                containerWidthClass,
+                'w-full flex-1 mx-auto outline-none',
+                isFullHeight
+                  ? 'flex min-h-0 flex-col pb-16 md:pb-0'
+                  : cn('px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-8', containerWidthClass),
               )}
             >
               {children || <Outlet />}

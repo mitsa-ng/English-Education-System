@@ -103,7 +103,9 @@ def test_digital_pdf_big5_text_and_unreadable_files():
     assert extract.extract_text("1. 第一題".encode("cp950"), "a.txt")["text"] == "1. 第一題"
     for data, name, message in [
         (b"x", "a.doc", ".docx"),
+        (b"x", "a.ppt", ".pptx"),
         (b"x", "a.exe", "只支援"),
+        (b"not a zip", "a.pptx", "PowerPoint 檔打不開"),
         (b"not a zip", "a.docx", "打不開"),
         (docx(para(" ")), "a.docx", "讀不到文字"),
     ]:
@@ -141,3 +143,35 @@ def test_without_ocr_engine_reads_digital_pdf_and_explains_photos(monkeypatch):
     for data, name in ((b"x", "a.png"), (scanned.tobytes(), "b.pdf")):
         with pytest.raises(extract.ExtractError, match="讀不了照片"):
             extract.extract_text(data, name)
+
+
+def pptx(slides: dict[int, str], order: list[int], media: int = 0) -> bytes:
+    a = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+    p = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+    r = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    ids = "".join(f'<p:sldId id="{256 + n}" r:id="rId{n}"/>' for n in order)
+    rels = "".join(f'<Relationship Id="rId{n}" Target="slides/slide{n}.xml"/>' for n in slides)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("ppt/presentation.xml", f"<p:presentation {p} {r}><p:sldIdLst>{ids}</p:sldIdLst></p:presentation>")
+        z.writestr("ppt/_rels/presentation.xml.rels", f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>')
+        for n, body in slides.items():
+            z.writestr(f"ppt/slides/slide{n}.xml", f"<p:sld {p} {a}>{body}</p:sld>")
+        for i in range(media):
+            z.writestr(f"ppt/media/image{i}.png", b"x")
+    return buf.getvalue()
+
+
+def test_pptx_reads_slides_in_presentation_order_with_tables_and_images():
+    title = "<a:p><a:r><a:t>Unit 3</a:t></a:r><a:br/><a:r><a:t>Food</a:t></a:r></a:p><a:p><a:endParaRPr/></a:p>"
+    table = "<a:tbl><a:tr><a:tc><a:txBody><a:p><a:r><a:t>apple</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>蘋果</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl>"
+    result = extract.extract_text(pptx({1: title, 2: table}, order=[2, 1], media=2), "slides.PPTX")
+    assert result["text"] == "apple\n蘋果\n\nUnit 3\nFood"
+    assert result["imageCount"] == 2
+
+
+def test_pptx_total_xml_size_is_capped(monkeypatch):
+    monkeypatch.setattr(extract, "MAX_XML_BYTES", 1000)
+    one = "<a:p><a:r><a:t>" + "x" * 400 + "</a:t></a:r></a:p>"
+    with pytest.raises(extract.ExtractError, match="太大"):
+        extract.extract_text(pptx({1: one, 2: one, 3: one}, order=[1, 2, 3]), "a.pptx")

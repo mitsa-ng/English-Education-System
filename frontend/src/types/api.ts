@@ -810,3 +810,49 @@ export interface ChatGptOAuthExchangeRequest {
   extAgentHostId?: string;
   model?: string;
 }
+
+// ============================================================================
+// Teacher AI Chat
+// ============================================================================
+
+export interface AiChatSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
+
+export interface AiChatMessage {
+  id: string;
+  role: 'USER' | 'ASSISTANT';
+  content: string;
+  fileNames: string[];
+  /** 問題重新產生或修改過時，目前是第幾版（從 0 開始）與總共幾版。 */
+  version: number;
+  versionCount: number;
+  createdAt: string;
+}
+
+export interface AiChatDetail {
+  id: string;
+  title: string;
+  messages: AiChatMessage[];
+  /** 正在寫的回覆到目前為止的文字；沒有在寫是 null。 */
+  pendingReply: string | null;
+}
+
+export interface SendAiChatMessageRequest {
+  chatId?: string;
+  /** 重新產生或修改最後一個問題時，帶那則問題的 id。 */
+  replaceMessageId?: string;
+  /** 不帶就用「AI 服務設定」的模型。 */
+  model?: string;
+  text: string;
+  files?: { name: string; text: string }[];
+}
+
+export interface SendAiChatMessageResult {
+  userMessage: AiChatMessage;
+  /** null：還沒寫出任何字就被停止。 */
+  assistantMessage: AiChatMessage | null;
+  historyTrimmed: boolean;
+}

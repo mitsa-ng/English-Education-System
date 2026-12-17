@@ -41,6 +41,7 @@ import {
   getErrorMessage,
   toDateTimeLocalValue,
 } from '@/components/teacher/teacherUtils';
+import { useFormDraft } from '@/utils/formDraft';
 import type {
   AddStudentItem,
   AddStudentsResult,
@@ -195,6 +196,12 @@ export function ClassesPage() {
     setGenerateInviteInput(true);
     setIsClassModalOpen(true);
   };
+
+  useFormDraft(true, (draft) => {
+    openCreateClassModal();
+    setClassNameInput(draft.title.slice(0, 80));
+    setClassDescInput(draft.body);
+  });
 
   const openEditClassModal = (cls: ClassSummary) => {
     setEditingClass(cls);

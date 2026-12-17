@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, type InitialEntry } from 'react-router-dom';
 import { ToastProvider } from '@/components/common';
 import type { Material } from '@/types/api';
 
@@ -42,12 +43,32 @@ describe('MaterialsPage', () => {
   });
   afterEach(cleanup);
 
-  const renderPage = () =>
+  const renderPage = (entry: InitialEntry = '/teacher/materials') =>
     render(
-      <ToastProvider>
-        <MaterialsPage />
-      </ToastProvider>,
+      <MemoryRouter initialEntries={[entry]}>
+        <ToastProvider>
+          <MaterialsPage />
+        </ToastProvider>
+      </MemoryRouter>,
     );
+
+  it('AI 助教帶來的內容填進新教材，選好班級才建立', async () => {
+    auth.role = 'TEACHER';
+    const user = userEvent.setup();
+    api.classesApi.list.mockResolvedValue({ data: [{ id: 'c1', name: 'A 班' }, { id: 'c2', name: 'B 班' }] });
+    api.materialsApi.create.mockResolvedValue({ ...MATERIAL, id: 'm3' });
+    renderPage({
+      pathname: '/teacher/materials',
+      state: { formDraft: { target: 'MATERIAL', title: 'Unit 3 講義', body: '重點整理', dueAt: '', opensAt: '', duration: '' } },
+    });
+    expect(await screen.findByLabelText('說明')).toHaveValue('重點整理');
+    expect(api.materialsApi.create).not.toHaveBeenCalled();
+    await user.selectOptions(screen.getByLabelText('放到哪個班級'), 'B 班');
+    await user.click(screen.getByRole('button', { name: '儲存教材' }));
+    await waitFor(() =>
+      expect(api.materialsApi.create).toHaveBeenCalledWith('c2', { title: 'Unit 3 講義', description: '重點整理', linkUrl: undefined }),
+    );
+  });
 
   it('學生看得到內容與檔案，但沒有管理按鈕', async () => {
     auth.role = 'STUDENT';

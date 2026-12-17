@@ -61,6 +61,7 @@ describe('ResponsiveLayout & RouteGuard', () => {
       '/teacher/gradebook',
       '/teacher/announcements',
       '/teacher/ai-settings',
+      '/teacher/chat',
     ];
     for (const path of expectedPaths) {
       expect(document.querySelector(`a[href="${path}"]`)).toBeTruthy();
@@ -70,6 +71,29 @@ describe('ResponsiveLayout & RouteGuard', () => {
     await user.click(themeBtn);
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(localStorage.getItem('eet_theme')).toBe('dark');
+  });
+
+  it('shows AI 助教 to teachers only, and keeps it out of the mobile bottom bar', () => {
+    const renderAs = (role: 'TEACHER' | 'ASSISTANT') => {
+      mockUseAuth.mockReturnValue(makeAuth({ user: { id: 'u', role, name: 'x', email: 'x@demo.local' } }));
+      return render(
+        <MemoryRouter initialEntries={['/teacher']}>
+          <ResponsiveLayout>
+            <div />
+          </ResponsiveLayout>
+        </MemoryRouter>,
+      );
+    };
+    const view = renderAs('TEACHER');
+    const bottom = screen.getByRole('navigation', { name: '底部導覽列' });
+    expect(bottom.querySelector('a[href="/teacher/chat"]')).toBeNull();
+    expect(bottom.querySelectorAll('a')).toHaveLength(5);
+    expect(bottom.querySelector('a[href="/teacher/grading"]')).toBeTruthy();
+    expect(document.querySelector('a[href="/teacher/chat"]')).toBeTruthy();
+    view.unmount();
+
+    renderAs('ASSISTANT');
+    expect(document.querySelector('a[href="/teacher/chat"]')).toBeNull();
   });
 
   it('renders all 5 Student navigation routes, server pill, and unread badge', () => {

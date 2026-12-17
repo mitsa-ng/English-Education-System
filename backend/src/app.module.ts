@@ -11,6 +11,7 @@ import { AnalyzerClientModule } from './infrastructure/analyzer-client/analyzer-
 import { MailerModule } from './infrastructure/mailer/mailer.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { AiChatModule } from './modules/ai-chat/ai-chat.module';
 import { AiSettingsModule } from './modules/ai-settings/ai-settings.module';
 import { AnalysisModule } from './modules/analysis/analysis.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
@@ -60,6 +61,7 @@ import { UsersModule } from './modules/users/users.module';
     MailerModule,
     AuthModule,
     AiSettingsModule,
+    AiChatModule,
     UsersModule,
     ClassesModule,
     StudentsModule,

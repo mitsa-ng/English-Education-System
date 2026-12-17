@@ -37,6 +37,8 @@ tags:
     description: 學習進步趨勢與前後測統計分析（paired t-test、Cohen's d）
   - name: Materials
     description: 班級教材
+  - name: AiChat
+    description: 教師 AI 助教對話
   - name: Announcements
     description: 班級公告
   - name: Notifications
@@ -528,7 +530,7 @@ paths:
       tags: [Assignments]
       operationId: extractQuestions
       summary: 讀出考卷檔案的文字（教師；不存檔，確認後再放進作業的 questions）
-      description: 支援 docx／pdf／txt／jpg／png，≤ 20MB、PDF 最多 30 頁。掃描檔與圖片會做文字辨識。
+      description: 支援 docx／pptx／pdf／txt／jpg／png，≤ 20MB、PDF 最多 30 頁。掃描檔與圖片會做文字辨識。
       requestBody:
         required: true
         content:
@@ -1428,6 +1430,176 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/ai-chats:
+    get:
+      tags: [AiChat]
+      operationId: listAiChats
+      summary: 列出或搜尋自己的 AI 助教對話（最近更新的在前）
+      parameters:
+        - name: q
+          in: query
+          description: 找對話名稱與訊息內容，不分大小寫
+          schema: { type: string, maxLength: 100 }
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200":
+          description: 對話列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/AiChatSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/ai-chats/messages:
+    post:
+      tags: [AiChat]
+      operationId: sendAiChatMessage
+      summary: 送出一則訊息，逐段取得 AI 回覆（沒帶 chatId 就開新對話）
+      description: |
+        問題一送出就建立對話並存檔，回答寫完（或被停止）才補上；AI 失敗時問題留著，帶 replaceMessageId 重試。
+        回應是 text/event-stream，每個事件一行 `data: {JSON}`，依序為：
+        - `{"type":"start","chatId","userMessage"}`：對話已建立
+        - `{"type":"thinking","text"}`：推理模型的思考過程，不存檔
+        - `{"type":"delta","text"}`：一段文字，可能很多個
+        - `{"type":"restart"}`：分析服務重新啟動，從頭再寫，前面收到的作廢
+        - `{"type":"done", …SendAiChatMessageResult}` 或 `{"type":"error","error":{code,message,details}}`：最後一個事件
+        AI 的錯誤發生在 start 之後，所以狀態碼仍是 200。瀏覽器斷線不會停止，伺服器會寫完存起來；要停止請呼叫 stop。伺服器重新啟動後也會接著寫 10 分鐘內開始的回覆。
+        這次的文字加檔案超過上限（100000 字）回 400；較舊的歷史會成對捨棄到放得下為止，有捨棄時 historyTrimmed 為 true。
+        使用教師在「AI 服務設定」連結的服務；檔案請先經 /v1/questions/extract 讀成文字。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SendAiChatMessageRequest" }
+      responses:
+        "200":
+          description: 事件串流；done 事件的內容如 schema
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/SendAiChatMessageResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: AI 還在回覆這則對話，或 replaceMessageId 已經不是最後一個問題
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/ai-chats/{chatId}/messages/{messageId}:
+    patch:
+      tags: [AiChat]
+      operationId: selectAiChatVersion
+      summary: 切換一則問題的版本（重新產生或修改過的問答）
+      parameters:
+        - { name: chatId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: messageId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: integer, minimum: 0, description: 第幾版，從 0 開始 }
+      responses:
+        "200":
+          description: 切換後的問與答
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userMessage, assistantMessage]
+                properties:
+                  userMessage: { $ref: "#/components/schemas/AiChatMessage" }
+                  assistantMessage: { $ref: "#/components/schemas/AiChatMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: AI 還在回覆這則對話
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/ai-chats/{chatId}/stop:
+    post:
+      tags: [AiChat]
+      operationId: stopAiChat
+      summary: 停止正在寫的回覆，已經寫的部分會留著
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: 已要求停止（沒有在寫也是 204） }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/ai-chats/{chatId}:
+    parameters:
+      - name: chatId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [AiChat]
+      operationId: getAiChat
+      summary: 取得一段對話的全部訊息（不含檔案全文）
+      responses:
+        "200":
+          description: 對話
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiChatDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [AiChat]
+      operationId: renameAiChat
+      summary: 修改對話名稱
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "204": { description: 已改名 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [AiChat]
+      operationId: deleteAiChat
+      summary: 刪除對話與其訊息
+      responses:
+        "204": { description: 已刪除 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/notifications:
     get:
       tags: [Notifications]
@@ -2221,6 +2393,66 @@ components:
               filename: { type: string }
               mimeType: { type: string }
               sizeBytes: { type: integer }
+
+    AiChatSummary:
+      type: object
+      required: [id, title, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        updatedAt: { type: string, format: date-time }
+
+    AiChatMessage:
+      type: object
+      required: [id, role, content, fileNames, version, versionCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        role: { type: string, enum: [USER, ASSISTANT] }
+        content: { type: string }
+        fileNames: { type: array, items: { type: string }, description: 這則訊息附的檔名；檔案全文不回傳 }
+        version: { type: integer, description: 問題重新產生或修改過時，目前是第幾版（從 0 開始） }
+        versionCount: { type: integer, description: 總共幾版 }
+        createdAt: { type: string, format: date-time }
+
+    AiChatDetail:
+      type: object
+      required: [id, title, messages, pendingReply]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        messages: { type: array, items: { $ref: "#/components/schemas/AiChatMessage" } }
+        pendingReply: { type: string, nullable: true, description: 正在寫的回覆到目前為止的文字；沒有在寫是 null }
+
+    SendAiChatMessageRequest:
+      type: object
+      required: [text]
+      properties:
+        chatId: { type: string, format: uuid, description: 不帶就開新對話 }
+        replaceMessageId: { type: string, format: uuid, description: 重新產生或修改最後一個問題時帶那則問題的 id；原本的問答留成前一個版本，附的檔案沿用 }
+        model: { type: string, maxLength: 200, description: 這次改用的模型；不帶就用「AI 服務設定」的模型 }
+        text: { type: string, minLength: 1, maxLength: 20000 }
+        files:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [name, text]
+            properties:
+              name: { type: string, maxLength: 200 }
+              text: { type: string, maxLength: 100000 }
+
+    SendAiChatMessageResult:
+      type: object
+      required: [userMessage, assistantMessage, historyTrimmed]
+      properties:
+        userMessage: { $ref: "#/components/schemas/AiChatMessage" }
+        assistantMessage:
+          type: object
+          nullable: true
+          description: null 表示還沒寫出任何字就被停止
+          allOf:
+            - $ref: "#/components/schemas/AiChatMessage"
+        historyTrimmed: { type: boolean, description: 為了放得下，較舊的歷史沒有送給 AI }
 
     Announcement:
       type: object

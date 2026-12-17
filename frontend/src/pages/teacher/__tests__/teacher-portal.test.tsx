@@ -3,7 +3,7 @@ import { ApiError } from '@/api/client';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, type InitialEntry } from 'react-router-dom';
 import { ToastProvider } from '@/components/common';
 import type { AnalysisResultDetail, AssignmentSummary, DiscoveryInfo, SubmissionDetail } from '@/types/api';
 
@@ -113,6 +113,7 @@ import { AssignmentsPage } from '../AssignmentsPage';
 import { GradingWorkspacePage } from '../GradingWorkspacePage';
 import { GradebookPage } from '../GradebookPage';
 import { AnnouncementsPage } from '../AnnouncementsPage';
+import type { FormDraft } from '@/utils/formDraft';
 
 const MOCK_CLASS = {
   id: 'cls-1',
@@ -155,7 +156,7 @@ const MOCK_ASSIGNMENT_PUBLISHED = {
   createdAt: '2026-10-15T00:00:00.000Z',
 };
 
-function renderWithProviders(ui: React.ReactElement, initialEntries = ['/']) {
+function renderWithProviders(ui: React.ReactElement, initialEntries: InitialEntry[] = ['/']) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
       <ToastProvider>{ui}</ToastProvider>
@@ -960,5 +961,126 @@ describe('AnnouncementsPage', () => {
         body: '截止時間延至本週五。',
       });
     });
+  });
+});
+
+describe('從 AI 助教帶內容進表單', () => {
+  const onePage = <T,>(data: T[]) => ({ data, pagination: { page: 1, limit: 100, total: data.length, totalPages: 1 } });
+  const from = (pathname: string, draft: Partial<FormDraft>): InitialEntry[] => [
+    { pathname, state: { formDraft: { target: null, title: '', body: '', dueAt: '', opensAt: '', duration: '', ...draft } } },
+  ];
+
+  beforeEach(() => {
+    vi.mocked(classesApi.list).mockResolvedValue(onePage([MOCK_CLASS, { ...MOCK_CLASS, id: 'cls-2', name: '高一英文 B 班' }]));
+    vi.mocked(assignmentsApi.list).mockResolvedValue(onePage([]));
+    vi.mocked(announcementsApi.list).mockResolvedValue(onePage([]));
+    vi.mocked(studentsApi.list).mockResolvedValue(onePage([]));
+  });
+
+  it('作業：類型、標題、截止時間、文章和題目都填好，選班級後存成草稿', async () => {
+    const user = userEvent.setup();
+    vi.mocked(assignmentsApi.create).mockResolvedValue(MOCK_ASSIGNMENT_DRAFT);
+    renderWithProviders(
+      <AssignmentsPage />,
+      from('/teacher/assignments', {
+        target: 'READING',
+        title: 'Unit 3 閱讀',
+        body: 'A short story.\n\n1. Who?\n參考答案: Mia',
+        dueAt: '2026-12-31T23:59',
+      }),
+    );
+    expect(await screen.findByLabelText(/閱讀文章/)).toHaveValue('A short story.');
+    expect(screen.getByLabelText(/^題目 /)).toHaveValue('1. Who?\n參考答案: Mia');
+    expect(assignmentsApi.create).not.toHaveBeenCalled();
+    await user.selectOptions(screen.getByLabelText('放到哪個班級'), '高一英文 B 班');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /建立/ }));
+    await waitFor(() =>
+      expect(assignmentsApi.create).toHaveBeenCalledWith(
+        'cls-2',
+        expect.objectContaining({
+          type: 'READING',
+          title: 'Unit 3 閱讀',
+          description: 'A short story.',
+          dueAt: new Date('2026-12-31T23:59').toISOString(),
+          publishNow: false,
+        }),
+      ),
+    );
+  });
+
+  it('考試：帶入開放時間與作答時間', async () => {
+    renderWithProviders(
+      <AssignmentsPage examOnly />,
+      from('/teacher/exams', { target: 'EXAM', title: '期中考', body: '1. Why?', opensAt: '2026-12-30T08:10', duration: '50' }),
+    );
+    expect(await screen.findByLabelText(/開放作答時間/)).toHaveValue('2026-12-30T08:10');
+    expect(screen.getByLabelText(/作答時間，分鐘/)).toHaveValue(50);
+  });
+
+  it('公告：填好但不會自己發布', async () => {
+    renderWithProviders(<AnnouncementsPage />, from('/teacher/announcements', { target: 'ANNOUNCEMENT', title: '停課', body: '明天停課。' }));
+    expect(await screen.findByLabelText(/公告標題/)).toHaveValue('停課');
+    expect(screen.getByLabelText(/公告內容/)).toHaveValue('明天停課。');
+    expect(announcementsApi.create).not.toHaveBeenCalled();
+  });
+
+  it('公告裡有答案會提醒；還沒有班級時不會把內容清掉', async () => {
+    const entry = from('/teacher/announcements', { target: 'ANNOUNCEMENT', title: '檢討', body: '1. She ___.\n答案: goes' });
+    const view = renderWithProviders(<AnnouncementsPage />, entry);
+    expect(await screen.findByText(/內容裡有答案/)).toBeInTheDocument();
+    view.unmount();
+
+    vi.mocked(classesApi.list).mockResolvedValue(onePage([]));
+    renderWithProviders(<AnnouncementsPage />, entry);
+    expect(await screen.findByText('目前尚無進行中的班級')).toBeInTheDocument();
+    expect(screen.queryByText(/內容裡有答案/)).not.toBeInTheDocument();
+  });
+
+  it('評語：下一位學生還沒載入完，不能放進評語', async () => {
+    const user = userEvent.setup();
+    sessionStorage.clear();
+    const row = (id: string, name: string) => ({ submissionId: id, studentId: id, name, status: 'SUBMITTED' as const, submittedAt: null, grade: null });
+    vi.mocked(assignmentsApi.list).mockResolvedValue(onePage([MOCK_ASSIGNMENT_PUBLISHED]));
+    vi.mocked(submissionsApi.listByAssignment).mockResolvedValue(onePage([row('s1', '甲'), row('s2', '乙')]));
+    vi.mocked(submissionsApi.get).mockImplementation((id) =>
+      id === 's2'
+        ? new Promise(() => {})
+        : Promise.resolve({ id, assignmentId: 'asg-2', studentId: id, status: 'SUBMITTED', submittedAt: '2026-10-18T10:00:00.000Z' }),
+    );
+    vi.mocked(analysisApi.getAnalysis).mockRejectedValue(new ApiError('尚無分析結果', 404));
+    renderWithProviders(<GradingWorkspacePage />, from('/teacher/grading', { target: 'FEEDBACK', body: '給乙' }));
+    await screen.findByRole('button', { name: '放進評語' });
+    await user.click(screen.getByRole('button', { name: /下一位/ }));
+    expect(screen.queryByRole('button', { name: '放進評語' })).not.toBeInTheDocument();
+  });
+
+  it('班級：打開建立表單；說明超過上限會提醒', async () => {
+    renderWithProviders(<ClassesPage />, from('/teacher/classes', { target: 'CLASS', title: '國二英文', body: '字'.repeat(501) }));
+    expect(await screen.findByLabelText(/班級名稱/)).toHaveValue('國二英文');
+    expect(await screen.findByText(/最多 500 字/)).toBeInTheDocument();
+  });
+
+  it('評語：選到學生後按「放進評語」，接在老師已經寫的後面', async () => {
+    const user = userEvent.setup();
+    sessionStorage.clear();
+    vi.mocked(assignmentsApi.list).mockResolvedValue(onePage([MOCK_ASSIGNMENT_PUBLISHED]));
+    vi.mocked(submissionsApi.listByAssignment).mockResolvedValue(
+      onePage([{ submissionId: 'sub-9', studentId: 'stu-1', name: '陳小華', status: 'SUBMITTED' as const, submittedAt: null, grade: null }]),
+    );
+    vi.mocked(submissionsApi.get).mockResolvedValue({
+      id: 'sub-9',
+      assignmentId: 'asg-2',
+      studentId: 'stu-1',
+      status: 'SUBMITTED',
+      submittedAt: '2026-10-18T10:00:00.000Z',
+      feedback: '字跡工整。',
+    });
+    vi.mocked(analysisApi.getAnalysis).mockRejectedValue(new ApiError('尚無分析結果', 404));
+    renderWithProviders(<GradingWorkspacePage />, from('/teacher/grading', { target: 'FEEDBACK', body: '例子很具體。' }));
+    await user.click(await screen.findByRole('button', { name: '放進評語' }));
+    expect(screen.getByLabelText('教師評語')).toHaveValue('字跡工整。\n\n例子很具體。');
+    expect(screen.queryByRole('button', { name: '放進評語' })).not.toBeInTheDocument();
+    expect(submissionsApi.grade).not.toHaveBeenCalled();
+    sessionStorage.clear();
   });
 });

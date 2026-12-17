@@ -57,7 +57,7 @@ export function serveWeb(app: NestExpressApplication, root: string, storageEndpo
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     res.setHeader(
       'Cache-Control',
       req.path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',

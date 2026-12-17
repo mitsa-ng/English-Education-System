@@ -2,6 +2,7 @@ import React from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { RouteGuard } from '@/components/auth/RouteGuard';
+import { Spinner } from '@/components/common';
 import { ResponsiveLayout } from '@/layouts/ResponsiveLayout';
 
 // Auth Pages
@@ -29,6 +30,16 @@ import { MaterialsPage } from '@/pages/common/MaterialsPage';
 import { AiSettingsPage } from '@/pages/common/AiSettingsPage';
 import { UnauthorizedPage } from '@/pages/common/UnauthorizedPage';
 import { NotFoundPage } from '@/pages/common/NotFoundPage';
+
+// 帶著 Markdown 套件，只有老師會用到，開這一頁才下載
+const AiChatPage = React.lazy(() => import('@/pages/teacher/AiChatPage').then((m) => ({ default: m.AiChatPage })));
+const chatElement = (
+  <RouteGuard allowedRoles={['TEACHER']}>
+    <React.Suspense fallback={<Spinner />}>
+      <AiChatPage />
+    </React.Suspense>
+  </RouteGuard>
+);
 
 const RootRedirect: React.FC = () => {
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -111,6 +122,9 @@ export const router = createBrowserRouter([
       { path: 'materials', element: <MaterialsPage /> },
       { path: 'announcements', element: <AnnouncementsPage /> },
       { path: 'ai-settings', element: <AiSettingsPage /> },
+      // 助教不能用 AI 對話：導覽看不到，直接輸入網址也進不去
+      { path: 'chat', element: chatElement },
+      { path: 'chat/:chatId', element: chatElement },
     ],
   },
 

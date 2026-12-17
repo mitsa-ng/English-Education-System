@@ -51,6 +51,7 @@ import {
   questionProblem,
   splitArticle,
 } from '@/utils/questions';
+import { useFormDraft } from '@/utils/formDraft';
 import type {
   AssignmentStatus,
   AssignmentSummary,
@@ -72,6 +73,12 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_DESCRIPTION = 20000;
 
 const DOCUMENT_FILE = /\.(pdf|docx|txt)$/i;
+
+/** 匯入的文字依類型分到說明欄與題目欄。 */
+const splitByType = (type: AssignmentType, text: string): { article: string; questions: string } => {
+  if (!isQuestionType(type)) return { article: text, questions: '' };
+  return type === 'READING' ? splitArticle(text) : { article: '', questions: text };
+};
 
 const groupName = (n: number): string => `第 ${n} 組`;
 
@@ -248,16 +255,25 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
     openCreateModal();
   }, [searchParams, setSearchParams, selectedClassId, openCreateModal]);
 
+  useFormDraft(Boolean(selectedClassId), (draft) => {
+    const type = draft.target as AssignmentType;
+    const { article, questions } = splitByType(type, draft.body);
+    openCreateModal();
+    setTypeInput(type);
+    setTitleInput(draft.title);
+    setDescInput(article);
+    setQuestionsInput(questions);
+    setDueAtInput(draft.dueAt);
+    setOpensAtInput(draft.opensAt);
+    setDurationInput(draft.duration);
+  });
+
   const parsedQuestions = parseQuestionsFor(typeInput, questionsInput);
   const totalPoints = parsedQuestions.reduce((sum, q) => sum + (q.points ?? 1), 0);
 
   const handleImportText = (text: string) => {
     const append = (added: string) => (prev: string) => (prev.trim() ? `${prev.trimEnd()}\n\n${added}` : added);
-    if (!isQuestionType(typeInput)) {
-      setDescInput(append(text));
-      return;
-    }
-    const { article, questions } = typeInput === 'READING' ? splitArticle(text) : { article: '', questions: text };
+    const { article, questions } = splitByType(typeInput, text);
     if (article) setDescInput(append(article));
     if (questions) setQuestionsInput(append(questions));
   };
@@ -1008,6 +1024,26 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
           <LoadingCard rows={4} className="border-0 shadow-none p-2" />
         ) : (
           <form onSubmit={handleSaveAssignment} className="space-y-4">
+            {!editingAssignment && classes.length > 1 && (
+              <div>
+                <label htmlFor="assignment-class-input" className="mb-1.5 block text-sm font-medium text-on-surface-variant">
+                  放到哪個班級
+                </label>
+                <select
+                  id="assignment-class-input"
+                  value={selectedClassId}
+                  disabled={isSavingForm}
+                  onChange={(e) => setSelectedClassId(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-sm text-on-surface"
+                >
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label
                 htmlFor="assignment-title-input"

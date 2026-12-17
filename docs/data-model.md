@@ -14,6 +14,7 @@ User ──1:N── RefreshToken
  │           └──1:N── Submission                                     Attachment
  │
  ├──1:N── Announcement（班級公告）
+ │        Class ──1:N── Material（班級教材）──1:N── Attachment
  └──1:N── Notification（個人通知）
 ```
 
@@ -46,7 +47,7 @@ API 维持原規劃路徑不變：`GET /v1/classes/{classId}/students` 回傳的
 
 ### 2.5 Attachment 共用單表
 
-`Attachment` 以兩個 nullable FK（`assignmentId` / `submissionId`）服務兩種擁有者，應用層強制恰好一者非 null。Prisma 無法表達互斥 FK，此約束寫入 `attachments` service 的建立驗證與測試。
+`Attachment` 以三個 nullable FK（`assignmentId` / `submissionId` / `materialId`）服務三種擁有者，應用層強制恰好一者非 null。Prisma 無法表達互斥 FK，此約束寫入 `attachments` service 的建立驗證與測試。
 
 ### 2.6 等第轉換不落庫
 

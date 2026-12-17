@@ -25,6 +25,7 @@ import { ServerManagerPage } from '@/pages/student/ServerManagerPage';
 import { StudentNotificationsPage } from '@/pages/student/StudentNotificationsPage';
 
 // Common Pages
+import { MaterialsPage } from '@/pages/common/MaterialsPage';
 import { AiSettingsPage } from '@/pages/common/AiSettingsPage';
 import { UnauthorizedPage } from '@/pages/common/UnauthorizedPage';
 import { NotFoundPage } from '@/pages/common/NotFoundPage';
@@ -105,6 +106,7 @@ export const router = createBrowserRouter([
       { path: 'grading', element: <GradingWorkspacePage /> },
       { path: 'grading/:assignmentId', element: <GradingWorkspacePage /> },
       { path: 'gradebook', element: <GradebookPage /> },
+      { path: 'materials', element: <MaterialsPage /> },
       { path: 'announcements', element: <AnnouncementsPage /> },
       { path: 'ai-settings', element: <AiSettingsPage /> },
     ],
@@ -122,6 +124,7 @@ export const router = createBrowserRouter([
       { index: true, element: <StudentDashboardPage /> },
       { path: 'servers', element: <ServerManagerPage /> },
       { path: 'assignments', element: <StudentAssignmentsPage /> },
+      { path: 'materials', element: <MaterialsPage /> },
       { path: 'submissions', element: <StudentSubmissionsPage /> },
       { path: 'notifications', element: <StudentNotificationsPage /> },
     ],

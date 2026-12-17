@@ -12,7 +12,7 @@ export const filesApi = {
     filename: string,
     mimeType: string,
     sizeBytes: number,
-    context?: { assignmentId?: string; submissionId?: string },
+    context?: { assignmentId?: string; submissionId?: string; materialId?: string },
   ): Promise<UploadTicket> {
     const payload: UploadRequest = {
       filename,
@@ -20,6 +20,7 @@ export const filesApi = {
       sizeBytes,
       ...(context?.assignmentId ? { assignmentId: context.assignmentId } : {}),
       ...(context?.submissionId ? { submissionId: context.submissionId } : {}),
+      ...(context?.materialId ? { materialId: context.materialId } : {}),
     };
     const ticket = await apiClient.post<UploadTicket>('/uploads', payload);
     return { ...ticket, uploadUrl: apiClient.resolveServerUrl(ticket.uploadUrl) };

@@ -25,4 +25,9 @@ export class UploadRequestDto {
   @IsOptional()
   @IsUUID()
   submissionId?: string;
+
+  @ApiPropertyOptional({ description: '教材檔案（僅班級教師）' })
+  @IsOptional()
+  @IsUUID()
+  materialId?: string;
 }

@@ -89,6 +89,7 @@ describe('ResponsiveLayout & RouteGuard', () => {
     const expectedPaths = [
       '/student',
       '/student/assignments',
+      '/student/materials',
       '/student/submissions',
       '/student/notifications',
       '/student/servers',

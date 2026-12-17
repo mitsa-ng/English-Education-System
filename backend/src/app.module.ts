@@ -20,6 +20,7 @@ import { ClassesModule } from './modules/classes/classes.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { FilesModule } from './modules/files/files.module';
 import { GradesModule } from './modules/grades/grades.module';
+import { MaterialsModule } from './modules/materials/materials.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { StudentsModule } from './modules/students/students.module';
 import { SubmissionsModule } from './modules/submissions/submissions.module';
@@ -64,6 +65,7 @@ import { UsersModule } from './modules/users/users.module';
     AssignmentsModule,
     SubmissionsModule,
     FilesModule,
+    MaterialsModule,
     AnalysisModule,
     GradesModule,
     AnnouncementsModule,

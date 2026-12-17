@@ -106,6 +106,7 @@ function makeHarness() {
     presignGet: jest.fn(),
     getObject: jest.fn(async () => new Uint8Array([1, 2, 3])),
     putObject: jest.fn(async () => undefined),
+    deleteObject: jest.fn(async () => undefined),
   };
 
   const service = new AnalysisService(

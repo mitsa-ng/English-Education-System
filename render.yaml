@@ -1,4 +1,4 @@
-# 「Deploy to Render」按鈕用的設定，步驟見 deploy/FREE-CLOUD.md
+# 「Deploy to Render」按鈕用的設定，步驟見 README
 services:
   - type: web
     name: english-class

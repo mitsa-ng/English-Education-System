@@ -255,3 +255,11 @@
 - `docs/photo-to-text/lines.js` 和 `analyzer/app/extract.py` 的分行規則要一起改
 - 未做：學生交的照片不送 AI（隱私，而且 AI 會順手改掉錯字）；ChatGPT 帳號登入的方式沒有實測過圖片，先不開放
 - 未測：真的手機照片（只用合成的歪斜、陰影、雜訊照片）、手寫、Gemini／OpenAI／Claude 正式服務（請求格式用本機 Qwen3.5 4B 驗證過 Ollama、OpenAI 相容、Anthropic 三種，Gemini 只有單元測試）
+
+# 2026-12-18 專案介紹網頁改版（教師用卷）
+- [x] 整頁改成一張教師用卷：黑字是老師的考卷，紅字是系統讀到和批改的，紫色只給連結。順序改成出題、考試、改作文、成績與公告、架站
+- [x] 字體用考卷的標楷體、新細明體、Times New Roman，都是系統字體，沒有就退到明體或黑體
+- [x] 事實沒有增刪。「實際畫面」改成只指截圖，因為考卷和作文那兩塊是 HTML 排的
+- `docs/photo-to-text/` 共用 `site.css`，改 class 或變數名稱前要一起看
+- 已測：Chromium、WebKit，390／768／1440，深淺色，沒有橫向捲動、失效連結、壞圖
+- 未測：Windows（標楷體 DFKai-SB、新細明體小字）、Android（沒有楷體和明體，會退到黑體）

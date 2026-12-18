@@ -1,117 +1,130 @@
-/* 顏色沿用 frontend/DESIGN.md；批改用的紅字取自 error 色 */
+/* 整頁是一張教師用卷：黑字是老師原本的考卷，紅字是系統和批改加上去的。
+   紫色（frontend/DESIGN.md 的 primary）只給連結，代表會離開這張紙去到系統本身。
+   字體是學校考卷的標楷體、新細明體和 Times New Roman，沒有就退到系統字體。 */
 :root {
   color-scheme: light dark;
+  --surface: light-dark(#ecece4, #1b1c1a);
+  --sheet: light-dark(#f8f8f3, #252623);
+  --low: light-dark(#e1e1d8, #252623);
+  --text: light-dark(#141414, #e7e7df);
+  --muted: light-dark(#4d4d47, #b9b9af);
+  --line: light-dark(#9a9a90, #5b5c55);
   --primary: light-dark(#6750a4, #d2bcfc);
-  --on-primary: light-dark(#fff, #32226f);
-  --container: light-dark(#eaddff, #4c3889);
-  --on-container: light-dark(#21005d, #e9ddff);
-  --surface: light-dark(#fef7ff, #141317);
-  --low: light-dark(#f3edf7, #201f23);
-  --text: light-dark(#1d1b20, #e4e1e7);
-  --muted: light-dark(#49454f, #c9c4d1);
-  --line: light-dark(#cac4d0, #494550);
-  --mark: light-dark(#b3261e, #f2b8b5);
+  --mark: light-dark(#b3261e, #ffb4ab);
+  --kai: 'BiauKaiTC', 'BiauKai', 'DFKai-SB', 'Kaiti TC', 'KaiTi', 'Times New Roman', 'Songti TC', 'PMingLiU', 'Noto Serif TC', serif;
+  --ming: 'Times New Roman', 'Songti TC', 'PMingLiU', 'Noto Serif TC', 'Noto Serif CJK TC', serif;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 1rem; }
-body { margin: 0; background: var(--surface); color: var(--text); font: 1.0625rem/1.75 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif; }
+body { margin: 0; background: var(--surface); color: var(--text); font: 1.125rem/1.8 var(--ming); }
 img { display: block; max-width: 100%; height: auto; }
 a { color: var(--primary); text-underline-offset: .2em; }
-:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
-h1, h2, h3, p, figure, ol, dl, pre { margin: 0; }
-h1, h2, h3 { line-height: 1.3; text-wrap: balance; }
-h1, h3 { word-break: keep-all; overflow-wrap: anywhere; } /* 只在標點換行，不把詞切開 */
-h1 { font-size: clamp(2.1rem, 1.4rem + 2.2vw, 3rem); font-weight: 800; letter-spacing: -.01em; }
-h2 { font-size: clamp(1.6rem, 1.2rem + 1.5vw, 2.3rem); }
-h3 { font-size: 1.35rem; }
-.wrap { width: min(72rem, 100% - 2.5rem); margin-inline: auto; }
-.intro { margin-top: .75rem; max-width: 42rem; color: var(--muted); }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+h1, h2, h3, p, figure, ol, ul, pre { margin: 0; }
+h1, h2, h3 { font-family: var(--kai); font-weight: 400; line-height: 1.25; text-wrap: balance; }
+h1, h3, .thanks { word-break: keep-all; overflow-wrap: anywhere; } /* 只在標點換行，不把詞切開 */
+p, li, figcaption { text-wrap: pretty; }
+h1 { font-size: clamp(2.2rem, 1.4rem + 3vw, 3.6rem); }
+h2 { font-size: clamp(2.8rem, 1.6rem + 6vw, 5.75rem); line-height: 1.1; }
+h3 { font-size: clamp(1.45rem, 1.25rem + .8vw, 1.75rem); }
+.wrap { width: min(74rem, 100% - 2.5rem); margin-inline: auto; }
+.intro { margin-top: .75rem; max-width: 40rem; }
 .skip { position: absolute; left: -999px; }
-.skip:focus { left: 1rem; top: 1rem; background: var(--surface); padding: .5rem 1rem; z-index: 1; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--surface); padding: .75rem 1rem; z-index: 1; }
 
-.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 2rem; padding-block: 1rem; }
-.top a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
-.brand { gap: .65rem; font-weight: 700; color: var(--text); }
-.top nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
-.top nav a { color: var(--muted); }
-.top nav a:hover { color: var(--primary); text-decoration: underline; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 2rem; padding-block: .75rem; border-bottom: 4px double var(--text); }
+.top a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; }
+.brand { gap: .65rem; font-family: var(--kai); font-size: 1.3rem; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
+.top nav a:hover { text-decoration: underline; }
 
-.hero { display: grid; grid-template-columns: 1fr 1.05fr; gap: clamp(2rem, 5vw, 4.5rem); align-items: center; padding-block: clamp(2rem, 5vw, 4.5rem) clamp(4rem, 8vw, 7rem); }
-.lead { margin-top: 1.25rem; font-size: 1.2rem; color: var(--muted); }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.75rem; margin-top: 2rem; }
+.hero { padding-block: clamp(2rem, 5vw, 4rem) clamp(3rem, 6vw, 5rem); }
+.hero h1 { font-size: min(7rem, (100vw - 2.5rem) / 10.4); line-height: 1.2; }
+.hero h1 > span { display: block; white-space: nowrap; }
+/* 教師用卷的填空：底線是印的，答案是紅的 */
+.fill { color: var(--mark); text-decoration: underline .06em var(--text); text-underline-offset: .12em; }
+.open { display: grid; grid-template-columns: 1.2fr 1fr; gap: 2rem clamp(2rem, 6vw, 5rem); align-items: end; margin-top: clamp(1.5rem, 4vw, 3rem); }
+.lead { max-width: 34rem; font-size: 1.3rem; line-height: 1.7; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.75rem; margin-top: 1.5rem; }
 .actions a { display: inline-flex; align-items: center; min-height: 48px; }
-.button { padding: .6rem 1.6rem; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 700; text-decoration: none; }
-.button:hover { background: var(--container); color: var(--on-container); }
+.button { padding: .5rem 1.6rem; background: var(--text); color: var(--surface); font: 1.2rem/1.5 var(--kai); text-decoration: none; }
+.button:hover { background: var(--primary); }
+.notice, .note { padding: 1rem 1.25rem; border: 1px solid var(--text); font-size: 1rem; line-height: 1.75; }
+.notice b { margin-right: .75em; font: 400 1.15rem var(--kai); }
+ol.notice { padding-left: 2.75rem; }
+ol.notice li + li { margin-top: .35rem; }
 
-/* 作文紙：行線對齊每一行，紅字寫在原文上方，跟老師改紙本一樣 */
-.sheet { --row: 3.1rem; padding: 1.25rem clamp(1.25rem, 3vw, 2.25rem) 1.5rem; border-radius: 8px; background: light-dark(#fff, #1c1b1f); border: 1px solid var(--line); }
-.sheet .essay p + p { text-indent: 2em; }
-.sheet .essay { font: 1.15rem/var(--row) Georgia, 'Times New Roman', serif; background: repeating-linear-gradient(transparent 0 calc(var(--row) - 1px), var(--line) calc(var(--row) - 1px) var(--row)); }
-.sheet ruby { ruby-align: center; text-decoration: underline 2px var(--mark); text-underline-offset: .25em; }
-.sheet rt { font: 700 .82rem/1 Georgia, serif; color: var(--mark); }
-.sheet figcaption { margin-top: 1rem; font-size: .92rem; line-height: 1.6; color: var(--muted); }
+.part { padding-block: clamp(2rem, 4vw, 3rem) clamp(4rem, 8vw, 7rem); border-top: 2px solid var(--text); }
+.part h2 { margin-bottom: clamp(1.5rem, 4vw, 3rem); }
+.part > * + * { margin-top: clamp(3rem, 6vw, 5rem); }
+.part > h2 + * { margin-top: 0; }
 
-#screens { padding-bottom: clamp(4rem, 8vw, 7rem); }
-.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem 2rem; margin-top: 2rem; }
-.wide { grid-column: 1 / -1; }
-.shots img, .case img { border-radius: 12px; border: 1px solid var(--line); }
-.case img[src*="exam-form"] { border: 0; border-radius: 0; }
-.shots figcaption { margin-top: .8rem; color: var(--muted); }
-.shots strong { margin-right: .75em; color: var(--text); }
+/* 一張紙：比桌面白一點，黑框 */
+.sheet { padding: 1.25rem clamp(1.25rem, 3vw, 2.25rem) 1.5rem; background: var(--sheet); border: 1px solid var(--text); }
+.sheet figcaption { margin-top: 1rem; font-size: 1rem; line-height: 1.65; color: var(--muted); }
+.sheet figcaption:first-child { margin: 0 0 1.25rem; }
+.q { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 0 1.25rem; }
+.q + .q { margin-top: 1.75rem; }
+.q pre { font: inherit; white-space: pre-wrap; }
+/* 紅色方括號把註記連到它說的那幾行 */
+.read { display: flex; align-items: center; gap: .9rem; color: var(--mark); line-height: 1.6; }
+.read::before { content: ''; flex: none; align-self: stretch; width: .6rem; border: 2px solid; border-left: 0; }
+.read b { display: block; font-weight: 400; font-family: var(--kai); font-size: 1.2rem; }
 
-.phones { background: light-dark(#32226f, #2b1f5c); color: #fff; }
-.phones .wrap { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 2rem; align-items: center; padding-block: clamp(3rem, 6vw, 5rem); }
-.phones p { margin-top: 1rem; color: #e9ddff; }
-.phones img { border-radius: 22px; border: 5px solid #141317; }
-
-#cases { padding-block: clamp(4rem, 8vw, 7rem); }
-.case { display: grid; grid-template-columns: 1fr 1.15fr; gap: clamp(1.5rem, 5vw, 4rem); align-items: center; margin-top: clamp(3rem, 6vw, 5rem); }
-.flip > a { order: -1; }
-.flip { grid-template-columns: 1.35fr 1fr; }
-.flip > div { order: 1; }
-.case h3 + p { margin-top: .75rem; color: var(--muted); }
+.case { display: grid; grid-template-columns: 1fr 1.1fr; gap: 2rem clamp(1.5rem, 5vw, 4rem); align-items: start; }
+.case h3 + p { margin-top: .75rem; }
 .case ol { margin-top: 1.25rem; padding-left: 1.6rem; }
-.case li { padding-left: .4rem; }
-.case li + li { margin-top: .6rem; }
-.case li::marker { color: var(--primary); font-weight: 700; }
-.note { margin-top: clamp(3rem, 6vw, 5rem); padding: 1.25rem 1.5rem; border-radius: 16px; background: var(--container); color: var(--on-container); }
+.case li { padding-left: .3rem; }
+.case li + li { margin-top: .5rem; }
+.shot img, .case > a img { border: 1px solid var(--text); }
+.case img[src*='exam-form'] { border: 0; } /* 這張截圖自己有圓角外框 */
+.shot figcaption { margin-top: .8rem; max-width: 44rem; }
+.shot strong { margin-right: .75em; font: 400 1.2rem var(--kai); }
+.narrow { max-width: 54rem; margin-left: auto; }
 
-.samples { background: var(--low); padding-block: clamp(3.5rem, 7vw, 6rem); }
-.pair { display: grid; grid-template-columns: 1.1fr 1fr; gap: 2.5rem; margin-top: 2rem; }
-.hero > *, .shots > *, .case > *, .pair > * { min-width: 0; }
-.pair figcaption { font-weight: 700; margin-bottom: .75rem; }
-pre { padding: 1.25rem 1.5rem; overflow-x: auto; border-radius: 8px; background: light-dark(#fff, #141317); border: 1px solid var(--line); font: .95rem/1.7 ui-monospace, 'SF Mono', Menlo, Consolas, 'Noto Sans TC', monospace; }
-dl > div + div { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
-dt { font-weight: 700; }
-dd { margin: .25rem 0 0; color: var(--muted); }
-.samples h3 { margin-top: 3rem; }
-.files { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0 2rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.files { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0 2.5rem; margin-top: .75rem; padding: 0; list-style: none; }
 .files li { display: flex; align-items: center; gap: 1rem; border-bottom: 1px solid var(--line); }
 .files span { margin-right: auto; }
 .files a { display: inline-flex; align-items: center; min-height: 44px; }
 
-#start { padding-block: clamp(3.5rem, 7vw, 6rem); }
+.phones { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: clamp(1rem, 4vw, 3rem); align-items: start; }
+.phones p { margin-top: 1rem; max-width: 30rem; }
+.phones img, .back img[src*='phone'] { border-radius: 22px; border: 5px solid light-dark(#141414, #5b5c55); }
+
+/* 作文紙：行線對齊每一行，紅字寫在原文上方，跟老師改紙本一樣 */
+.essay-case { grid-template-columns: 1fr 1.15fr; }
+.essay { --row: 3.1rem; font: 1.15rem/var(--row) Georgia, 'Times New Roman', serif; background: repeating-linear-gradient(transparent 0 calc(var(--row) - 1px), var(--line) calc(var(--row) - 1px) var(--row)); }
+.essay p + p { text-indent: 2em; }
+.essay ruby { ruby-align: center; text-decoration: underline 2px var(--mark); text-underline-offset: .25em; }
+.essay rt { font: 700 .82rem/1 Georgia, serif; color: var(--mark); }
+.back { display: grid; grid-template-columns: 2.6fr 1fr; gap: 2rem clamp(1.5rem, 5vw, 4rem); align-items: end; }
+.back p { margin-top: 1rem; }
+
 .table { overflow-x: auto; margin-top: 1.75rem; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
-th, td { padding: .9rem 1rem .9rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-thead th { font-size: 1.2rem; }
-tbody th { font-weight: 400; color: var(--muted); }
-tbody tr:last-child > * { border: 0; }
+th, td { padding: .8rem 1rem; border: 1px solid var(--text); vertical-align: top; }
+thead th { font: 400 1.35rem var(--kai); }
+tbody th { font-weight: 400; }
 td a { display: inline-flex; align-items: center; min-height: 44px; }
 
-footer { background: var(--low); padding-block: 2.5rem; color: var(--muted); }
-.thanks { font-size: 1.15rem; font-weight: 700; color: var(--text); }
-footer p + p { margin-top: .5rem; }
+footer { margin-top: clamp(1rem, 3vw, 2rem); }
+footer .wrap { padding-block: 2rem 3rem; border-top: 4px double var(--text); }
+.thanks { font: 1.35rem/1.5 var(--kai); }
+footer p + p { margin-top: .5rem; font-size: 1rem; color: var(--muted); }
 
-@media (max-width: 60rem) {
-  .phones .wrap { grid-template-columns: repeat(3, 1fr); gap: 1rem; }
-  .phones .wrap > div { grid-column: 1 / -1; margin-bottom: 1rem; }
+.open > *, .q > *, .case > *, .phones > *, .back > * { min-width: 0; }
+@media (max-width: 52rem) {
+  .open, .q, .case, .back { grid-template-columns: 1fr; }
+  .read { margin-top: .5rem; }
+  .read::before { display: none; }
+  .phones { grid-template-columns: 1fr 1fr; }
+  .phones > div { grid-column: 1 / -1; }
+  .phones img, .back img[src*='phone'] { border-width: 3px; border-radius: 14px; }
+  .back > div { display: grid; grid-template-columns: 1fr 1.4fr; gap: 1.25rem; align-items: center; }
+  .top nav { gap: 0 1.1rem; }
+  th, td { padding: .7rem .6rem; font-size: 1rem; }
+  thead th { font-size: 1.15rem; }
 }
-@media (max-width: 48rem) {
-  .hero, .case, .flip, .pair, .shots { grid-template-columns: 1fr; }
-  .flip > a { order: 1; }
-  .flip > div { order: 0; }
-  .top nav { gap: 0 1.15rem; }
-  .phones img { border-width: 3px; border-radius: 14px; }
-}
+@media (max-width: 30rem) { .top nav { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 0 1.75rem; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

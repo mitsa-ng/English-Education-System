@@ -19,9 +19,10 @@
 <header class="top wrap">
   <a class="brand" href="#main"><img src="images/icon.svg" alt="" width="36" height="36">英語教學輔助系統</a>
   <nav aria-label="頁面導覽">
-    <a href="#screens">介面</a>
-    <a href="#cases">案例</a>
-    <a href="#samples">考卷範例</a>
+    <a href="#write">出題</a>
+    <a href="#exam">考試</a>
+    <a href="#mark">改作文</a>
+    <a href="#after">成績、公告</a>
     <a href="#start">架站</a>
     <a href="https://github.com/mitsa-ng/English-Education-System">GitHub</a>
   </nav>
@@ -29,59 +30,58 @@
 
 <main id="main">
 <section class="hero wrap">
+  <h1><span>出題、考試、改作文，</span><span>都在<span class="fill">老師</span>自己的網站</span></h1>
+  <div class="open">
+    <div>
+      <p class="lead">給英文老師的免費開源系統。學生用手機就能交作業和考試，資料放在老師自己的帳號或電腦裡。</p>
+      <p class="actions">
+        <a class="button" href="https://github.com/mitsa-ng/English-Education-System#用免費雲端架站">照步驟架一個站</a>
+        <a href="#write">先看考卷怎麼讀進去</a>
+      </p>
+    </div>
+    <p class="notice"><b>注意</b>截圖都是系統的實際畫面。班級、人名和成績是為了示範編的，案例用的是虛構的「八年三班」。點截圖可以看大圖。</p>
+  </div>
+</section>
+
+<section id="write" class="part wrap">
+  <h2>一、出題</h2>
   <div>
-    <h1>出題、考試、改作文，都在老師自己的網站</h1>
-    <p class="lead">給英文老師的免費開源系統。學生用手機就能交作業和考試，資料放在老師自己的帳號或電腦裡。</p>
-    <p class="actions">
-      <a class="button" href="https://github.com/mitsa-ng/English-Education-System#用免費雲端架站">照步驟架一個站</a>
-      <a href="#screens">先看實際畫面</a>
-    </p>
+    <h3>考卷照平常的寫法就讀得進去</h3>
+    <p class="intro">題目加題號，選項寫 (A) (B)，答案和配分各寫一行。從 Word 複製貼上也可以。只有紙本的話，用<a href="photo-to-text/">照片轉文字工具</a>，照片不會離開你的電腦。</p>
   </div>
   <figure class="sheet">
-    <div lang="en" class="essay">
-      <p>The person I admire most is my grandmother. <ruby>She live<rp> (</rp><rt>She lives</rt><rp>)</rp></ruby> in Tainan and <ruby>she have<rp> (</rp><rt>she has</rt><rp>)</rp></ruby> a small noodle shop near the train station. When I was a child, <ruby>I go<rp> (</rp><rt>I went</rt><rp>)</rp></ruby> there every summer.</p>
-      <p>Last year, <ruby>a old man<rp> (</rp><rt>an old man</rt><rp>)</rp></ruby> came to the shop but he forgot his wallet. My grandmother smiled and <ruby>give him<rp> (</rp><rt>gave him</rt><rp>)</rp></ruby> a big bowl of noodles for free. She said that <ruby>everyone have<rp> (</rp><rt>everyone has</rt><rp>)</rp></ruby> a bad day sometimes. The next week, the man came back and bringed her some flowers. I was very <ruby>moving<rp> (</rp><rt>moved</rt><rp>)</rp></ruby>.</p>
+    <figcaption>黑字是老師打的考卷，紅字是系統讀到的題目。</figcaption>
+    <div class="q">
+<pre>1. She ____ to school by bus every day.
+(A) go (B) goes (C) going (D) gone
+答案: B
+配分: 10</pre>
+      <p class="read"><span><b>第 1 題</b>選擇題，4 個選項，答案 B，10 分。交卷後自動計分。</span></p>
     </div>
-    <figcaption>示範作文的前兩段，紅字是系統用 Qwen3.5 4B 模型分析的結果。它漏了 <span lang="en">bringed</span>，所以最後還是要老師看過。</figcaption>
+    <div class="q">
+<pre>第三部分：閱讀測驗
+
+The library opens at nine and closes at six.
+On Sundays it closes two hours earlier.
+Students can borrow five books at a time.
+
+5. What time does the library close on Sundays?
+(A) Three
+(B) Four
+(C) Five
+(D) Six
+答案: B
+配分: 20</pre>
+      <p class="read"><span><b>第 5 題</b>選擇題，前面帶一篇文章，答案 B，20 分。沒有題號的段落會當成題組文章。</span></p>
+    </div>
+    <div class="q">
+<pre>7. Do you like to study in a library?
+Give one reason.
+參考答案: Any clear opinion with one reason.
+配分: 20</pre>
+      <p class="read"><span><b>第 7 題</b>問答題，20 分，由老師批改。參考答案只有老師看得到。</span></p>
+    </div>
   </figure>
-</section>
-
-<section id="screens" class="wrap">
-  <h2>老師每天會用到的畫面</h2>
-  <p class="intro">以下都是系統的實際畫面。班級、人名和成績是為了示範編的。點圖片可以看大圖。</p>
-  <div class="shots">
-    <figure class="wide">
-      <a href="images/dashboard.webp"><img src="images/dashboard.webp" width="1600" height="1000" loading="lazy" alt="教師工作台：進行中班級、學生人數、作業總數、待批改作業，下方是各功能入口"></a>
-      <figcaption><strong>教師首頁</strong>打開就看到還有幾份要改。</figcaption>
-    </figure>
-    <figure>
-      <a href="images/exams.webp"><img src="images/exams.webp" width="1600" height="1188" loading="lazy" alt="大型考試頁：左邊是考試，右邊列出每位學生的作答狀態"></a>
-      <figcaption><strong>大型考試</strong>誰還沒考、誰在作答、誰交卷了，都在同一頁。需要的學生可以個別延長時間。</figcaption>
-    </figure>
-    <figure>
-      <a href="images/gradebook.webp"><img src="images/gradebook.webp" width="1600" height="1188" loading="lazy" alt="成績簿：平時作業 40%、單字小考 20%、段考 40%，每位學生的加權總分"></a>
-      <figcaption><strong>成績簿</strong>設好各項比重，總分自動算好，可以匯出 CSV 用 Excel 打開。</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section class="phones">
-  <div class="wrap">
-    <div>
-      <h2>學生拿手機就能考試</h2>
-      <p>用老師給的網址和邀請碼加入班級，不用另外裝 App。</p>
-      <p>考試時答案會自動存檔。斷線或當機，重新打開同一份考試就能接著寫，時間到會自動交卷。</p>
-      <p>老師發還之後，分數和評語會出現在學生的提交紀錄。</p>
-    </div>
-    <img src="images/phone-exam-rules.webp" width="780" height="1688" loading="lazy" alt="手機上的考試說明：開始與結束時間、作答時間 45 分鐘，以及開始作答按鈕">
-    <img src="images/phone-exam.webp" width="780" height="1688" loading="lazy" alt="手機上的作答畫面：剩餘時間、已作答題數，以及選擇題">
-    <img src="images/phone-feedback.webp" width="780" height="1688" loading="lazy" alt="手機上的批改結果：92 分、老師的評語和作文原文">
-  </div>
-</section>
-
-<section id="cases" class="wrap">
-  <h2>三個教學案例</h2>
-  <p class="intro">用虛構的「八年三班」示範，從老師的需求走到學生收到結果。</p>
 
   <article class="case">
     <div>
@@ -98,76 +98,7 @@
     <a href="images/exam-form.webp"><img src="images/exam-form.webp" width="1200" height="1447" loading="lazy" alt="建立新考試：已讀入 exam-sample.docx，下方逐題列出選項數、答案和配分"></a>
   </article>
 
-  <article class="case flip">
-    <div>
-      <h3>作文：先讓 AI 圈出錯誤，老師專心寫評語</h3>
-      <p>全班交了「A Person I Admire」。老師想把時間留給內容和結構，不想每篇都從動詞時態開始圈。</p>
-      <ol>
-        <li>在「批改工作區」選一位學生，左邊是作文原文。</li>
-        <li>按「執行 AI 分析」，錯誤會標在原文上，旁邊逐條列出建議。</li>
-        <li>老師對照原文檢查。AI 會漏掉，也會看錯，分數由老師決定。</li>
-        <li>寫好評語，按「發還給學生」。</li>
-      </ol>
-    </div>
-    <a href="images/grading.webp"><img src="images/grading.webp" width="1600" height="1681" loading="lazy" alt="批改工作區：左邊是學生作文，右邊是評分、評語和 AI 列出的錯誤"></a>
-  </article>
-
-  <article class="case">
-    <div>
-      <h3>公告：說一句話，AI 寫好放進表單</h3>
-      <p>段考快到了，老師要把範圍和注意事項通知全班。</p>
-      <ol>
-        <li>在「AI 助教」說要公告什麼，例如考試範圍、時間和要帶的東西。</li>
-        <li>不滿意就繼續說要怎麼改，或按「重新產生」。</li>
-        <li>按「放進『公告』」，標題和內容會填好在公告表單裡。</li>
-        <li>老師檢查、修改，再自己按發布。AI 不會替老師發布。</li>
-      </ol>
-    </div>
-    <a href="images/ai-chat.webp"><img src="images/ai-chat.webp" width="1600" height="1188" loading="lazy" alt="AI 助教對話：老師要求寫段考公告，AI 回覆標題和內容，上方有「放進公告」按鈕"></a>
-  </article>
-  <p class="note">作業、考試、教材說明、評語和班級資料也能用同樣的方式放進表單。AI 出的題目一定要自己檢查，尤其是答案和配分。AI 功能要先在「AI 服務設定」連結一個 AI 服務，有免費方案可以選。不連結也能出題、考試、自動計分和登記成績。送給 AI 的內容會到那家服務，請不要放學生的個人資料。</p>
-</section>
-
-<section id="samples" class="samples">
-  <div class="wrap">
-    <h2>考卷照平常的寫法就讀得進去</h2>
-    <p class="intro">題目加題號，選項寫 (A) (B)，答案和配分各寫一行。從 Word 複製貼上也可以。只有紙本的話，用<a href="photo-to-text/">照片轉文字工具</a>，照片不會離開你的電腦。</p>
-    <div class="pair">
-      <figure>
-        <figcaption>老師的考卷</figcaption>
-<pre tabindex="0" aria-label="考卷範例文字">1. She ____ to school by bus every day.
-(A) go (B) goes (C) going (D) gone
-答案: B
-配分: 10
-
-第三部分：閱讀測驗
-
-The library opens at nine and closes at six.
-On Sundays it closes two hours earlier.
-Students can borrow five books at a time.
-
-5. What time does the library close on Sundays?
-(A) Three
-(B) Four
-(C) Five
-(D) Six
-答案: B
-配分: 20
-
-7. Do you like to study in a library?
-Give one reason.
-參考答案: Any clear opinion with one reason.
-配分: 20</pre>
-      </figure>
-      <figure>
-        <figcaption>系統讀到的題目</figcaption>
-        <dl>
-          <div><dt>第 1 題</dt><dd>選擇題，4 個選項，答案 B，10 分。交卷後自動計分。</dd></div>
-          <div><dt>第 5 題</dt><dd>選擇題，前面帶一篇文章，答案 B，20 分。沒有題號的段落會當成題組文章。</dd></div>
-          <div><dt>第 7 題</dt><dd>問答題，20 分，由老師批改。參考答案只有老師看得到。</dd></div>
-        </dl>
-      </figure>
-    </div>
+  <div>
     <h3>下載範例檔</h3>
     <ul class="files">
       <li><span>大型考試</span><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/exam-sample.docx" aria-label="大型考試範例 Word 檔">Word</a><a href="https://github.com/mitsa-ng/English-Education-System/raw/main/frontend/public/templates/exam-sample.txt" aria-label="大型考試範例文字檔">文字檔</a></li>
@@ -182,10 +113,88 @@ Give one reason.
   </div>
 </section>
 
-<section id="start" class="wrap">
-  <h2>架一個自己的站</h2>
-  <p class="intro">兩種方式都免費，都不用寫程式。第一個註冊的人就是這個站的老師，所以架好要馬上註冊。</p>
-  <div class="table">
+<section id="exam" class="part wrap">
+  <h2>二、考試</h2>
+  <div class="phones">
+    <div>
+      <h3>學生拿手機就能考試</h3>
+      <p>用老師給的網址和邀請碼加入班級，不用另外裝 App。</p>
+      <p>考試時答案會自動存檔。斷線或當機，重新打開同一份考試就能接著寫，時間到會自動交卷。</p>
+    </div>
+    <img src="images/phone-exam-rules.webp" width="780" height="1688" loading="lazy" alt="手機上的考試說明：開始與結束時間、作答時間 45 分鐘，以及開始作答按鈕">
+    <img src="images/phone-exam.webp" width="780" height="1688" loading="lazy" alt="手機上的作答畫面：剩餘時間、已作答題數，以及選擇題">
+  </div>
+  <figure class="shot narrow">
+    <a href="images/exams.webp"><img src="images/exams.webp" width="1600" height="1188" loading="lazy" alt="大型考試頁：左邊是考試，右邊列出每位學生的作答狀態"></a>
+    <figcaption><strong>大型考試</strong>誰還沒考、誰在作答、誰交卷了，都在同一頁。需要的學生可以個別延長時間。</figcaption>
+  </figure>
+</section>
+
+<section id="mark" class="part wrap">
+  <h2>三、改作文</h2>
+  <article class="case essay-case">
+    <div>
+      <h3>作文：先讓 AI 圈出錯誤，老師專心寫評語</h3>
+      <p>全班交了「A Person I Admire」。老師想把時間留給內容和結構，不想每篇都從動詞時態開始圈。</p>
+      <ol>
+        <li>在「批改工作區」選一位學生，左邊是作文原文。</li>
+        <li>按「執行 AI 分析」，錯誤會標在原文上，旁邊逐條列出建議。</li>
+        <li>老師對照原文檢查。AI 會漏掉，也會看錯，分數由老師決定。</li>
+        <li>寫好評語，按「發還給學生」。</li>
+      </ol>
+    </div>
+    <figure class="sheet">
+    <div lang="en" class="essay">
+      <p>The person I admire most is my grandmother. <ruby>She live<rp> (</rp><rt>She lives</rt><rp>)</rp></ruby> in Tainan and <ruby>she have<rp> (</rp><rt>she has</rt><rp>)</rp></ruby> a small noodle shop near the train station. When I was a child, <ruby>I go<rp> (</rp><rt>I went</rt><rp>)</rp></ruby> there every summer.</p>
+      <p>Last year, <ruby>a old man<rp> (</rp><rt>an old man</rt><rp>)</rp></ruby> came to the shop but he forgot his wallet. My grandmother smiled and <ruby>give him<rp> (</rp><rt>gave him</rt><rp>)</rp></ruby> a big bowl of noodles for free. She said that <ruby>everyone have<rp> (</rp><rt>everyone has</rt><rp>)</rp></ruby> a bad day sometimes. The next week, the man came back and bringed her some flowers. I was very <ruby>moving<rp> (</rp><rt>moved</rt><rp>)</rp></ruby>.</p>
+    </div>
+      <figcaption>示範作文的前兩段，紅字是系統用 Qwen3.5 4B 模型分析的結果。它漏了 <span lang="en">bringed</span>，所以最後還是要老師看過。</figcaption>
+    </figure>
+  </article>
+  <div class="back">
+    <a class="shot" href="images/grading.webp"><img src="images/grading.webp" width="1600" height="1681" loading="lazy" alt="批改工作區：左邊是學生作文，右邊是評分、評語和 AI 列出的錯誤"></a>
+    <div>
+      <img src="images/phone-feedback.webp" width="780" height="1688" loading="lazy" alt="手機上的批改結果：92 分、老師的評語和作文原文">
+      <p>老師發還之後，分數和評語會出現在學生的提交紀錄。</p>
+    </div>
+  </div>
+  <figure class="shot">
+    <a href="images/dashboard.webp"><img src="images/dashboard.webp" width="1600" height="1000" loading="lazy" alt="教師工作台：進行中班級、學生人數、作業總數、待批改作業，下方是各功能入口"></a>
+    <figcaption><strong>教師首頁</strong>打開就看到還有幾份要改。</figcaption>
+  </figure>
+</section>
+
+<section id="after" class="part wrap">
+  <h2>四、成績、公告</h2>
+  <figure class="shot narrow">
+    <a href="images/gradebook.webp"><img src="images/gradebook.webp" width="1600" height="1188" loading="lazy" alt="成績簿：平時作業 40%、單字小考 20%、段考 40%，每位學生的加權總分"></a>
+    <figcaption><strong>成績簿</strong>設好各項比重，總分自動算好，可以匯出 CSV 用 Excel 打開。</figcaption>
+  </figure>
+  <article class="case">
+    <div>
+      <h3>公告：說一句話，AI 寫好放進表單</h3>
+      <p>段考快到了，老師要把範圍和注意事項通知全班。</p>
+      <ol>
+        <li>在「AI 助教」說要公告什麼，例如考試範圍、時間和要帶的東西。</li>
+        <li>不滿意就繼續說要怎麼改，或按「重新產生」。</li>
+        <li>按「放進『公告』」，標題和內容會填好在公告表單裡。</li>
+        <li>老師檢查、修改，再自己按發布。AI 不會替老師發布。</li>
+      </ol>
+    </div>
+    <a href="images/ai-chat.webp"><img src="images/ai-chat.webp" width="1600" height="1188" loading="lazy" alt="AI 助教對話：老師要求寫段考公告，AI 回覆標題和內容，上方有「放進公告」按鈕"></a>
+  </article>
+  <ol class="notice" aria-label="使用 AI 功能的注意事項">
+    <li>作業、考試、教材說明、評語和班級資料也能用同樣的方式放進表單。</li>
+    <li>AI 出的題目一定要自己檢查，尤其是答案和配分。</li>
+    <li>AI 功能要先在「AI 服務設定」連結一個 AI 服務，有免費方案可以選。不連結也能出題、考試、自動計分和登記成績。</li>
+    <li>送給 AI 的內容會到那家服務，請不要放學生的個人資料。</li>
+  </ol>
+</section>
+
+<section id="start" class="part wrap">
+  <h2>五、架站</h2>
+  <p class="intro" id="start-intro">兩種方式都免費，都不用寫程式。第一個註冊的人就是這個站的老師，所以架好要馬上註冊。</p>
+  <div class="table" tabindex="0" role="region" aria-labelledby="start-intro">
   <table>
     <thead><tr><td></td><th scope="col">免費雲端</th><th scope="col">自己的電腦</th></tr></thead>
     <tbody>

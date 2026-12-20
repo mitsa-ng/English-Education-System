@@ -12,24 +12,24 @@ interface GuideStep {
 }
 
 const TEACHER_STEPS: GuideStep[] = [
-  { title: '建立班級', detail: '在「班級管理」開班，啟用邀請碼後交給學生，學生用它註冊、加入。', path: '/teacher/classes' },
+  { title: '建立班級', detail: '在「班級管理」開班，系統會產生邀請碼，交給學生，學生用它註冊就會加入班級。', path: '/teacher/classes' },
   { title: '出作業', detail: '在「作業管理」出題，也可以直接上傳考卷檔案出題。', path: '/teacher/assignments' },
   { title: '批改', detail: '學生交了以後，到「批改工作區」打分數、寫評語、發還。', path: '/teacher/grading' },
-  { title: '接上 AI 服務', detail: '想用 AI 助教和批改建議，先在「AI 服務設定」填好你的 AI 服務。', path: '/teacher/ai-settings' },
+  { title: '接上 AI 服務', detail: '想用 AI 助教和批改時的「AI 分析」，先在「AI 服務設定」連結你的 AI 服務。', path: '/teacher/ai-settings' },
 ];
 
 // 助教不能開班、出作業（後端只限 TEACHER），只留助教做得到的事
 const ASSISTANT_STEPS: GuideStep[] = [
-  { title: '批改', detail: '老師出的作業，學生交了以後，到「批改工作區」打分數、寫評語。', path: '/teacher/grading' },
-  { title: '看成績', detail: '「成績總表」可以看全班每份作業的分數。', path: '/teacher/gradebook' },
-  { title: '接上 AI 服務', detail: '想用批改建議，先在「AI 服務設定」填好 AI 服務。', path: '/teacher/ai-settings' },
+  { title: '批改', detail: '學生交了以後，到「批改工作區」打分數、寫評語、發還。', path: '/teacher/grading' },
+  { title: '登錄成績', detail: '「成績總表」依老師設的評分類別加權算總成績，你可以在這裡登錄分數。', path: '/teacher/gradebook' },
+  { title: '接上 AI 服務', detail: '批改時的「AI 分析」先用你在「AI 服務設定」連結的服務，沒設定就用班級老師的。', path: '/teacher/ai-settings' },
 ];
 
 const STUDENT_STEPS: GuideStep[] = [
-  { title: '加入班級', detail: '到「我的作業」輸入老師給的 8 碼邀請碼，就能看到班上的作業。', path: '/student/assignments' },
-  { title: '寫作業、交出去', detail: '截止前都可以重新提交，以最後一次為準。', path: '/student/assignments' },
+  { title: '加入班級', detail: '用邀請碼註冊的已經在班上了。要加入別的班，到「我的作業」輸入老師給的 8 碼邀請碼。', path: '/student/assignments' },
+  { title: '寫作業、交出去', detail: '截止前、老師還沒評分前都可以重新提交，以最後一次為準。', path: '/student/assignments' },
   { title: '看批改結果', detail: '老師發還後，到「提交紀錄」看分數和評語。', path: '/student/submissions' },
-  { title: '有好幾位老師', detail: '每位老師有自己的網址，在「伺服器設定」加進來就能切換。', path: '/student/servers' },
+  { title: '有好幾位老師', detail: '每位老師有自己的網址，在「伺服器設定」加進來就能切換，每個站要各自登入。', path: '/student/servers' },
 ];
 
 const stepsFor = (role: UserInfo['role']): GuideStep[] =>

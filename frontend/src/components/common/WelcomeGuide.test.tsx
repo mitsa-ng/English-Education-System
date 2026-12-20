@@ -20,8 +20,9 @@ describe('WelcomeGuide', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     view.unmount();
 
-    renderGuide('TEACHER').unmount();
+    const again = renderGuide('TEACHER');
     expect(screen.queryByRole('dialog')).toBeNull();
+    again.unmount();
 
     renderGuide('STUDENT', 'u2');
     expect(screen.getByRole('dialog')).toBeInTheDocument();

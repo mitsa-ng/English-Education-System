@@ -26,6 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { serverManager } from '../api/serverManager';
 import { notificationsApi } from '../api/notifications';
 import { cn } from '../utils/cn';
+import { WelcomeGuide } from '../components/common/WelcomeGuide';
 
 export interface NavItemConfig {
   id: string;
@@ -302,6 +303,7 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
 
   return (
     <div className="h-screen w-full bg-surface-container text-on-surface flex flex-col overflow-hidden">
+      {user && <WelcomeGuide key={user.id} user={user} />}
       {/* Top Floating App Bar */}
       <header className="shrink-0 z-30 h-16 bg-surface-container/95 backdrop-blur-sm border-b border-outline-variant/50 flex items-center px-3 sm:px-5">
         <div className="w-full flex items-center justify-between gap-2 sm:gap-4">

@@ -218,6 +218,8 @@ export interface AssignmentQuestion {
   options?: string[];
   answer?: string;
   points?: number;
+  /** 作文題：大作答框、字數統計，作答上限 10000 字元；不會有 options。 */
+  essay?: boolean;
 }
 export type AssignmentStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED';
 

@@ -862,7 +862,7 @@ paths:
                     required: [studentId, answers, startedAt]
                     properties:
                       studentId: { type: string, format: uuid }
-                      answers: { type: object, additionalProperties: { type: string, maxLength: 2000 } }
+                      answers: { type: object, additionalProperties: { type: string, maxLength: 10000 }, description: 每題最多 2000 字，作文題 10000 字 }
                       startedAt: { type: string, format: date-time }
                       submittedAt: { type: string, format: date-time, nullable: true, description: null 時以 exportedAt 計 }
                 unmatched:
@@ -2180,6 +2180,7 @@ components:
         options: { type: array, maxItems: 8, items: { type: string }, description: 選擇題選項，依序為 A、B、C… }
         answer: { type: string, description: 選擇題代號或參考答案（僅教師可見） }
         points: { type: integer, minimum: 0, maximum: 100 }
+        essay: { type: boolean, description: 作文題：大作答框，作答上限 10000 字元；不能和 options 並用 }
 
     AssignmentDetail:
       allOf:

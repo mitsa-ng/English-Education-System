@@ -273,6 +273,9 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
 
   const parsedQuestions = parseQuestionsFor(typeInput, questionsInput);
   const totalPoints = parsedQuestions.reduce((sum, q) => sum + (q.points ?? 1), 0);
+  // 題目以文字為準，勾選作文題就改寫成帶「題型: 作文」的文字
+  const setEssay = (index: number, essay: boolean) =>
+    setQuestionsInput(formatQuestionText(parsedQuestions.map((q, i) => (i === index ? { ...q, essay } : q))));
 
   const handleImportText = (text: string) => {
     const append = (added: string) => (prev: string) => (prev.trim() ? `${prev.trimEnd()}\n\n${added}` : added);
@@ -1339,7 +1342,8 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
                   {typeInput === 'MULTIPLE_CHOICE' && ' 克漏字和題組的文章放在題目前面，空一行就好。'}
                   {isMixedType(typeInput) &&
                     ' 題目請加題號。沒有題號的段落會當成題組文章或大題說明，放在下一題前面。有選項的是選擇題，沒有選項的是問答題。'}
-                  {typeInput === 'EXAM' && ' 整份都是選擇題時，交卷後會自動換算成滿分 100 分的成績。'}
+                  {typeInput === 'EXAM' &&
+                    ' 整份都是選擇題時，交卷後會自動換算成滿分 100 分的成績。作文題加一行「題型: 作文」，或在下方預覽勾選。'}
                 </p>
                 {parsedQuestions.length > 0 && (
                   <ol aria-label="題目預覽" className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-xl bg-surface-container p-3 text-xs text-on-surface-variant">
@@ -1357,6 +1361,19 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
                             ]
                               .filter(Boolean)
                               .join('，')}
+                          {typeInput === 'EXAM' && !q.options?.length && (
+                            <label className="ml-2 inline-flex cursor-pointer items-center gap-1.5 font-normal text-on-surface">
+                              <input
+                                type="checkbox"
+                                aria-label={`第 ${i + 1} 題是作文題`}
+                                checked={Boolean(q.essay)}
+                                disabled={isSavingForm}
+                                onChange={(e) => setEssay(i, e.target.checked)}
+                                className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
+                              />
+                              作文題（大作答框、字數統計，上限 10000 字元）
+                            </label>
+                          )}
                         </li>
                       );
                     })}

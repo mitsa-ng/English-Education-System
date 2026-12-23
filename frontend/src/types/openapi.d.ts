@@ -1311,6 +1311,8 @@ export interface components {
             /** @description 選擇題代號或參考答案（僅教師可見） */
             answer?: string;
             points?: number;
+            /** @description 作文題：大作答框，作答上限 10000 字元；不能和 options 並用 */
+            essay?: boolean;
         };
         AssignmentDetail: components["schemas"]["AssignmentSummary"] & {
             description?: string;
@@ -2993,6 +2995,7 @@ export interface operations {
                     submissions: {
                         /** Format: uuid */
                         studentId: string;
+                        /** @description 每題最多 2000 字，作文題 10000 字 */
                         answers: {
                             [key: string]: string;
                         };

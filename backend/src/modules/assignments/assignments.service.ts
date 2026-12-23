@@ -19,6 +19,7 @@ import type { CopyAssignmentDto } from './dto/copy-assignment.dto';
 import type { CreateAssignmentDto } from './dto/create-assignment.dto';
 import type { ImportExamAnswersDto } from './dto/import-exam-answers.dto';
 import type { ListAssignmentsQueryDto } from './dto/list-assignments-query.dto';
+import type { QuestionDto } from './dto/question.dto';
 import type { SetGroupsDto } from './dto/set-groups.dto';
 import type { UpdateAssignmentDto } from './dto/update-assignment.dto';
 import { autoGrade, cleanAnswers, shuffleQuestions } from './exam';
@@ -29,6 +30,14 @@ export function withoutAnswers(questions: Prisma.JsonValue): Record<string, unkn
   return Array.isArray(questions)
     ? (questions as Record<string, unknown>[]).map(({ answer: _answer, ...q }) => q)
     : null;
+}
+
+/** 作文題是大作答框，不能同時有選項。 */
+function assertQuestions(questions: QuestionDto[] | undefined): void {
+  const bad = questions?.findIndex((q) => q.essay && q.options?.length) ?? -1;
+  if (bad >= 0) {
+    throw AppException.badRequest(ErrorCode.COMMON_VALIDATION_FAILED, `第 ${bad + 1} 題是作文題，不能有選項`);
+  }
 }
 
 type AssignmentStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED';
@@ -169,6 +178,7 @@ export class AssignmentsService {
   ): Promise<Record<string, unknown>> {
     const klass = await this.assertTeacherOwnsActiveClass(user, classId);
     this.assertExamWindow(dto.opensAt, dto.dueAt);
+    assertQuestions(dto.questions);
     if (dto.publishNow) {
       await this.assertPublishable({ type: dto.type, questions: dto.questions, attachments: [] });
     }
@@ -232,6 +242,7 @@ export class AssignmentsService {
   ): Promise<Record<string, unknown>> {
     const assignment = await this.findOwned(user, assignmentId);
 
+    assertQuestions(dto.questions);
     const data: Prisma.AssignmentUncheckedUpdateInput = {};
     if (dto.title !== undefined) data.title = dto.title;
     if (dto.description !== undefined) data.description = dto.description;
@@ -465,6 +476,7 @@ export class AssignmentsService {
       }
       const answers = cleanAnswers(
         Object.fromEntries(Object.entries(item.answers).filter(([id]) => questionIds.has(id))),
+        exam.questions,
       );
       const startedAt = new Date(item.startedAt);
       // 先放回作答中，再走線上交卷的 finish()，狀態與自動計分才會一致

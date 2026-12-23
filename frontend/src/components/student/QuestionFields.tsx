@@ -9,6 +9,9 @@ interface Props {
   onAnswer: (questionId: string, value: string) => void;
 }
 
+// 和後端 longAnswers 算英文字的規則相同
+const ENGLISH_WORD = /[A-Za-z]+(?:['’][A-Za-z]+)*/g;
+
 /** 逐題作答欄位，一般題目型作業與考試共用。 */
 export function QuestionFields({ questions, answers, disabled, onAnswer }: Props): React.ReactElement {
   return (
@@ -49,14 +52,22 @@ export function QuestionFields({ questions, answers, disabled, onAnswer }: Props
                 ))}
               </div>
             ) : (
-              <textarea
-                aria-label={`第 ${qi + 1} 題作答`}
-                rows={3}
-                maxLength={2000}
-                value={answers[q.id] ?? ''}
-                onChange={(e) => onAnswer(q.id, e.target.value)}
-                className="mt-2 w-full rounded-xl border border-outline-variant bg-surface p-3 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:bg-surface-container-high"
-              />
+              <>
+                <textarea
+                  aria-label={`第 ${qi + 1} 題作答`}
+                  aria-describedby={q.essay ? `word-count-${q.id}` : undefined}
+                  rows={q.essay ? 14 : 3}
+                  maxLength={q.essay ? 10000 : 2000}
+                  value={answers[q.id] ?? ''}
+                  onChange={(e) => onAnswer(q.id, e.target.value)}
+                  className="mt-2 w-full rounded-xl border border-outline-variant bg-surface p-3 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:bg-surface-container-high"
+                />
+                {q.essay && (
+                  <p id={`word-count-${q.id}`} className="mt-1 text-right text-xs text-on-surface-variant">
+                    已寫 {answers[q.id]?.match(ENGLISH_WORD)?.length ?? 0} 個英文字
+                  </p>
+                )}
+              </>
             )}
           </fieldset>
         </li>

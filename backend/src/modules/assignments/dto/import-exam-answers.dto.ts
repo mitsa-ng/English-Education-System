@@ -21,7 +21,7 @@ class ExamAnswerSubmissionDto {
   @ApiProperty({
     type: 'object',
     additionalProperties: { type: 'string' },
-    description: '題目作答 { questionId: 答案 }；非字串的值丟棄，每題最多 2000 字',
+    description: '題目作答 { questionId: 答案 }；非字串的值丟棄，每題最多 2000 字（作文題 10000 字）',
   })
   @IsObject()
   answers!: Record<string, string>;

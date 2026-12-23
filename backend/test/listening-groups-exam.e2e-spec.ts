@@ -272,6 +272,23 @@ describe('聽力、小組、考試 e2e', () => {
       expect((await call(tokens[0], 'get', `submissions/${started.body.id}`).expect(200)).body.grade).toBe(100);
     });
 
+    it('作文題：學生看得到 essay 標記，整篇 5000 字照存；一般開放題仍截在 2000 字', async () => {
+      const questions = [
+        { id: 'w1', prompt: 'Write about your summer.', essay: true, points: 20 },
+        { id: 'w2', prompt: 'Why?' },
+      ];
+      const { id } = await exam({ questions });
+      const { body } = await start(1, id).expect(200);
+      const view = await call(tokens[1], 'get', `assignments/${id}`).expect(200);
+      expect(view.body.questions[0]).toMatchObject({ id: 'w1', essay: true });
+      const essay = 'I went to the beach.\n'.repeat(250);
+      expect(essay.length).toBe(5250);
+      await save(1, id, { answers: { w1: essay, w2: 'x'.repeat(3000) } }).expect(201);
+      const detail = await call(teacher, 'get', `submissions/${body.id}`).expect(200);
+      expect(detail.body.answers.w1).toBe(essay.trim());
+      expect(detail.body.answers.w2).toHaveLength(2000);
+    });
+
     it('存檔只更新有帶的題目：舊裝置不會蓋掉新裝置的答案', async () => {
       const { id } = await exam();
       const { body } = await start(0, id).expect(200);

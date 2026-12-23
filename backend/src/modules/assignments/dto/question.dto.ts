@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -57,6 +58,11 @@ export class QuestionDto {
   @IsString()
   @MaxLength(2000)
   answer?: string;
+
+  @ApiPropertyOptional({ description: '作文題：大作答框，作答上限 10000 字元；不能和 options 並用' })
+  @IsOptional()
+  @IsBoolean()
+  essay?: boolean;
 
   @ApiPropertyOptional({ minimum: 0, maximum: 100 })
   @IsOptional()

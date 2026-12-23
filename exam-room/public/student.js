@@ -139,9 +139,18 @@ function render() {
         box.append(label);
       });
     } else {
-      const area = Object.assign(document.createElement('textarea'), { name: q.id, rows: 6, maxLength: 2000, value: answers[q.id] ?? '' });
+      const area = Object.assign(document.createElement('textarea'), {
+        name: q.id, rows: q.essay ? 14 : 6, maxLength: q.essay ? 10000 : 2000, value: answers[q.id] ?? '',
+      });
       area.setAttribute('aria-label', `第 ${i + 1} 題的答案`);
       box.append(area);
+      if (q.essay) {
+        const count = document.createElement('p');
+        const update = () => { count.textContent = `已寫 ${(area.value.match(/[A-Za-z]+(?:['’][A-Za-z]+)*/g) ?? []).length} 個英文字`; };
+        area.addEventListener('input', update);
+        update();
+        box.append(count);
+      }
     }
     form.append(box);
   });

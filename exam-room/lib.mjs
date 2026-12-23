@@ -115,6 +115,7 @@ export function orderFor(questions, seed, shuffle) {
 }
 
 const letters = q => (q.options ?? []).map((_, i) => String.fromCharCode(65 + i));
+const isEssay = q => q.essay === true && !q.options?.length; // 有選項就當選擇題
 
 // 只收考場包裡有的題目；選擇題只收 A、B、C… 這種代號
 export function cleanAnswers(pack, answers) {
@@ -123,7 +124,7 @@ export function cleanAnswers(pack, answers) {
     const v = answers?.[q.id];
     if (typeof v !== 'string') continue;
     if (q.options?.length) { if (letters(q).includes(v)) out[q.id] = v; }
-    else out[q.id] = v.slice(0, 2000); // 和雲端匯入的上限一致，避免匯入時被截斷
+    else out[q.id] = v.slice(0, isEssay(q) ? 10000 : 2000); // 和雲端匯入的上限一致，避免匯入時被截斷
   }
   return out;
 }
@@ -216,7 +217,7 @@ function paperFor(state, t) {
     title: assignment.title,
     description: assignment.description ?? null,
     questions: orderFor(state.pack.questions, t.studentId ?? t.key, assignment.shuffleQuestions)
-      .map(({ id, prompt, passage, options, points }) => ({ id, prompt, passage, options, points })),
+      .map(q => ({ id: q.id, prompt: q.prompt, passage: q.passage, options: q.options, points: q.points, essay: isEssay(q) })),
     answers: t.answers,
     deadline: deadlineMs(state.pack, t.studentId, t.startedAt),
     locked: t.locked,

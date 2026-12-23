@@ -77,13 +77,10 @@ test('考場完整流程', async () => {
     assert.equal((await row()).status, '已交卷');
     assert.equal((await save({ q2: 'B' })).status, 409);
 
-    // 名單外的登入 → 待確認 → 列為名單外，可以作答
+    // 名單外的登入不用等老師，直接作答
     const u = (await post('/api/login', { ...login, studentNumber: '12345', name: '陳轉學' })).body;
-    assert.equal(u.state, 'pending');
-    const pending = (await get('/api/teacher/state')).body.pending;
-    assert.equal(pending.length, 1);
-    assert.equal((await post('/api/teacher/unmatched', { pendingId: pending[0].id })).status, 200);
-    assert.equal((await post('/api/me', { token: u.token })).body.state, 'active');
+    assert.equal(u.state, 'active');
+    assert.equal((await get('/api/teacher/state')).body.walkIns.length, 1);
     await post('/api/start', { token: u.token, netStatus: 'offline' });
     assert.equal((await save({ q1: 'C' }, u.token)).status, 200);
 

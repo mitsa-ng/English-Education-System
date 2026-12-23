@@ -22,3 +22,28 @@ td button { padding: 4px 10px; margin-right: 6px; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #d0d7de; }
 tr.alert { background: #fff1e5; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.grid > button { display: block; align-self: start; text-align: left; font-size: 16px; line-height: 1.5; background: #fff; color: #1f2328; border: 1px solid #d0d7de; border-left: 8px solid #8c959f; padding: 10px 12px; }
+.grid > button:focus-visible, dialog button:focus-visible { outline: 3px solid #0969da; outline-offset: 2px; }
+.st-active { border-left-color: #1a7f37 !important; }
+.st-done { border-left-color: #0969da !important; }
+.st-lock { border-left-color: #d1242f !important; }
+.st-wait { border-left-color: #bf8700 !important; }
+.state { font-weight: 600; }
+.st-active .state { color: #1a7f37; } .st-done .state { color: #0969da; } .st-lock .state { color: #d1242f; } .st-wait .state { color: #9a6700; } .st-idle .state { color: #57606a; }
+.badge { display: inline-block; font-size: 14px; font-weight: 600; padding: 0 8px; border-radius: 10px; margin: 2px 4px 2px 0; background: #eaeef2; color: #1f2328; }
+.badge.red { background: #d1242f; color: #fff; }
+.badge.warn { background: #fff8c5; color: #7d4e00; border: 1px solid #d4a72c; }
+.muted { color: #57606a; font-size: 14px; }
+dialog { width: min(1100px, 95vw); max-height: 90vh; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px 20px; }
+dialog::backdrop { background: rgb(0 0 0 / .4); }
+.cu-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cu-head h2 { margin: 0; }
+.cu-body { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+@media (max-width: 800px) { .cu-body { grid-template-columns: 1fr; } }
+.plain { list-style: none; padding: 0; margin: 0; }
+#cuPaper li { border: 1px solid #d0d7de; border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; }
+#cuPaper li.current { border: 2px solid #0969da; background: #ddf4ff; }
+#cuEvents li { padding: 4px 0; border-bottom: 1px solid #eaeef2; font-size: 16px; }
+#cuEvents time { font-variant-numeric: tabular-nums; color: #57606a; margin-right: 8px; }
+.answer { white-space: pre-wrap; background: #f6f8fa; padding: 6px 10px; border-radius: 6px; margin: 4px 0 0; }

@@ -30,10 +30,37 @@
       <p id="examStatus"></p>
     </section>
 
+    <section class="card">
+      <h2>座位</h2>
+      <p>考前請學生先打開上面的網址，不用登入。打開一台就算一台，關掉頁面或斷線一分鐘後就不算。</p>
+      <p id="seatCount" class="code" aria-live="polite">0 台</p>
+      <table><thead><tr><th>電腦位址</th><th>目前</th></tr></thead><tbody id="seats"></tbody></table>
+    </section>
+
     <section class="card" id="pendingBox" hidden>
       <h2>名單外（已經在作答，認出是誰再指定，答卷才會匯入雲端）</h2>
       <table><thead><tr><th>學號</th><th>姓名</th><th>處理</th></tr></thead><tbody id="pending"></tbody></table>
     </section>
+
+    <section class="card">
+      <h2>即時監控</h2>
+      <p>每秒更新。點一位學生，看他現在的作答。「離開畫面」和「貼上」只是提醒，不代表一定作弊。</p>
+      <div id="monitor" class="grid"></div>
+    </section>
+
+    <dialog id="closeup" aria-labelledby="cuTitle">
+      <div class="cu-head">
+        <h2 id="cuTitle"></h2>
+        <button id="cuClose" type="button">關閉</button>
+      </div>
+      <p id="cuMsg" class="msg" role="alert" hidden></p>
+      <p id="cuStatus"></p>
+      <div id="cuActions" class="buttons"></div>
+      <div class="cu-body">
+        <section><h3>考卷（照這位學生的題目順序）</h3><ol id="cuPaper" class="plain"></ol></section>
+        <section><h3>紀錄（新的在上面）</h3><ol id="cuEvents" class="plain"></ol></section>
+      </div>
+    </dialog>
 
     <section class="card">
       <h2>學生</h2>

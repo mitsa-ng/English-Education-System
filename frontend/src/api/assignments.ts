@@ -75,6 +75,19 @@ export const assignmentsApi = {
     return apiClient.post('/questions/extract', form);
   },
 
+  /** 下載考場包（給離線考場程式，不含標準答案）。 */
+  async getExamPack(assignmentId: string): Promise<Record<string, unknown>> {
+    return apiClient.get(`/assignments/${assignmentId}/exam-pack`);
+  },
+
+  /** 匯入考場程式匯出的答卷檔。 */
+  async importExamAnswers(
+    assignmentId: string,
+    file: unknown,
+  ): Promise<{ imported: number; skipped: { studentId: string; reason: string }[] }> {
+    return apiClient.post(`/assignments/${assignmentId}/exam-pack/import`, file);
+  },
+
   async deleteAttachment(assignmentId: string, attachmentId: string): Promise<void> {
     return apiClient.delete<void>(`/assignments/${assignmentId}/attachments/${attachmentId}`);
   },

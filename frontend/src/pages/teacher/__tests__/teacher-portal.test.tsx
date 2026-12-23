@@ -51,6 +51,8 @@ vi.mock('@/api', () => ({
     setGroups: vi.fn(),
     extractQuestions: vi.fn(),
     deleteAttachment: vi.fn(),
+    getExamPack: vi.fn(),
+    importExamAnswers: vi.fn(),
   },
   submissionsApi: {
     listByAssignment: vi.fn(),
@@ -566,6 +568,31 @@ describe('AssignmentsPage', () => {
         { name: '第 2 組', studentIds: ['stu-0', 'stu-1'] },
       ]),
     );
+  });
+
+  it('匯入考場答卷：不是 JSON 會說明；匯入後列出略過的學生並更新名單', async () => {
+    const user = userEvent.setup();
+    mockPage({ ...MOCK_ASSIGNMENT_DRAFT, type: 'EXAM', title: '段考' });
+    vi.mocked(assignmentsApi.importExamAnswers).mockResolvedValue({
+      imported: 2,
+      skipped: [{ studentId: 'stu-2', reason: '已評分，沒有覆蓋' }],
+    });
+
+    renderWithProviders(<AssignmentsPage examOnly />, ['/teacher/exams']);
+    expect(await screen.findByText('甲')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下載考場包' })).toBeInTheDocument();
+    const input = document.querySelector<HTMLInputElement>('input[accept=".json,application/json"]')!;
+
+    await user.upload(input, new File(['not json'], 'a.json', { type: 'application/json' }));
+    expect(await screen.findByText(/這個檔案不是考場答卷/)).toBeInTheDocument();
+    expect(assignmentsApi.importExamAnswers).not.toHaveBeenCalled();
+
+    const answers = { format: 'ees-exam-answers', version: 1, assignmentId: 'asg-1', submissions: [] };
+    const loads = vi.mocked(submissionsApi.listAllByAssignment).mock.calls.length;
+    await user.upload(input, new File([JSON.stringify(answers)], 'b.json', { type: 'application/json' }));
+    expect(await screen.findByText('已匯入 2 份；略過 1 份：丙（已評分，沒有覆蓋）')).toBeInTheDocument();
+    expect(assignmentsApi.importExamAnswers).toHaveBeenCalledWith('asg-1', answers);
+    expect(vi.mocked(submissionsApi.listAllByAssignment).mock.calls.length).toBeGreaterThan(loads);
   });
 });
 

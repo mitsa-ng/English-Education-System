@@ -6,8 +6,7 @@ import { ErrorCode } from '../../common/errors/error-codes';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { buildPageResult, toSkipTake, type PageResult } from '../../common/types/pagination';
 import { withoutAnswers } from '../assignments/assignments.service';
-import { MAX_QUESTIONS } from '../assignments/dto/question.dto';
-import { examDeadline, objectiveScore } from '../assignments/exam';
+import { cleanAnswers, examDeadline, objectiveScore } from '../assignments/exam';
 import { ExamCollector } from '../assignments/exam-collector';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { GradeSubmissionDto } from './dto/grade-submission.dto';
@@ -72,7 +71,7 @@ export class SubmissionsService {
       throw this.notAcceptable('已評分的提交不可再修改', {});
     }
     const keepsAttachments = (existing?.attachments.length ?? 0) > 0 && dto.newAttachmentIds === undefined;
-    const answers = dto.answers === undefined ? undefined : this.cleanAnswers(dto.answers);
+    const answers = dto.answers === undefined ? undefined : cleanAnswers(dto.answers);
     const hasNew =
       Boolean(dto.content) ||
       (dto.newAttachmentIds?.length ?? 0) > 0 ||
@@ -188,7 +187,7 @@ export class SubmissionsService {
       await tx.submission.update({
         where: { id: row.id },
         data: {
-          answers: this.cleanAnswers(Object.fromEntries(Object.entries(merged).filter(([id]) => ids.has(id)))),
+          answers: cleanAnswers(Object.fromEntries(Object.entries(merged).filter(([id]) => ids.has(id)))),
           leaveCount: { increment: dto.leaves ?? 0 },
         },
       });
@@ -415,17 +414,6 @@ export class SubmissionsService {
       throw AppException.forbidden('未加入此班級', { assignmentId });
     }
     return student;
-  }
-
-  /** 只收字串答案、去空白、上限 200 題 × 2000 字，其餘丟棄。 */
-  private cleanAnswers(raw: Record<string, unknown>): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(raw).slice(0, MAX_QUESTIONS)) {
-      if (typeof value === 'string' && value.trim() && key.length <= 40) {
-        out[key] = value.trim().slice(0, 2000);
-      }
-    }
-    return out;
   }
 
   private toDetail(row: SubmissionWithRelations, viewerRole: string): Record<string, unknown> {

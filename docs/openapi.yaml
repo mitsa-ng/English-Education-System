@@ -783,6 +783,115 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/assignments/{assignmentId}/exam-pack:
+    parameters:
+      - $ref: "#/components/parameters/assignmentId"
+    get:
+      tags: [Assignments]
+      operationId: exportExamPack
+      summary: 下載考場包（離線考場用，不含標準答案）
+      description: 只限考試。名單為班上 ACTIVE 的學生。
+      responses:
+        "200":
+          description: 考場包
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [format, version, exportedAt, assignment, questions, extraMinutes, students]
+                properties:
+                  format: { type: string, enum: [ees-exam-pack] }
+                  version: { type: integer, enum: [1] }
+                  exportedAt: { type: string, format: date-time }
+                  assignment:
+                    type: object
+                    required: [id, title, description, durationMinutes, shuffleQuestions]
+                    properties:
+                      id: { type: string, format: uuid }
+                      title: { type: string }
+                      description: { type: string, nullable: true }
+                      durationMinutes: { type: integer, nullable: true }
+                      shuffleQuestions: { type: boolean }
+                  questions:
+                    type: array
+                    description: 題目，不含 answer
+                    items: { $ref: "#/components/schemas/AssignmentQuestion" }
+                  extraMinutes:
+                    type: object
+                    additionalProperties: { type: integer }
+                    description: "{ studentId: 延長分鐘 }"
+                  students:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, studentNumber]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        studentNumber: { type: string, nullable: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/assignments/{assignmentId}/exam-pack/import:
+    parameters:
+      - $ref: "#/components/parameters/assignmentId"
+    post:
+      tags: [Assignments]
+      operationId: importExamAnswers
+      summary: 匯入考場答卷（已評分或已發還的不覆蓋，可重複匯入）
+      description: 每人一份，照線上交卷的流程收卷與自動計分（整份選擇題會直接成為 GRADED）。不在班上的學生略過。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format, version, assignmentId, exportedAt, submissions]
+              properties:
+                format: { type: string, enum: [ees-exam-answers] }
+                version: { type: integer, enum: [1] }
+                assignmentId: { type: string, format: uuid, description: 要和網址的 assignmentId 相同 }
+                exportedAt: { type: string, format: date-time }
+                submissions:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [studentId, answers, startedAt]
+                    properties:
+                      studentId: { type: string, format: uuid }
+                      answers: { type: object, additionalProperties: { type: string, maxLength: 2000 } }
+                      startedAt: { type: string, format: date-time }
+                      submittedAt: { type: string, format: date-time, nullable: true, description: null 時以 exportedAt 計 }
+                unmatched:
+                  type: array
+                  description: 考場裡對不到名單的答卷，雲端不處理
+                  items: { type: object }
+      responses:
+        "200":
+          description: 匯入結果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imported, skipped]
+                properties:
+                  imported: { type: integer }
+                  skipped:
+                    type: array
+                    items:
+                      type: object
+                      required: [studentId, reason]
+                      properties:
+                        studentId: { type: string }
+                        reason: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/assignments/{assignmentId}/attachments/{attachmentId}:
     parameters:
       - $ref: "#/components/parameters/assignmentId"

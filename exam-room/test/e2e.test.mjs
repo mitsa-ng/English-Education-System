@@ -54,12 +54,14 @@ test('考場完整流程', async () => {
     assert.equal(a.state, 'active');
 
     const paper = (await post('/api/start', { token: a.token, netStatus: 'offline' })).body;
-    assert.equal(paper.questions.length, 3);
+    assert.equal(paper.questions.length, 4);
+    assert.equal(paper.questions.find(q => q.id === 'q4').essay, true);
     assert.ok(paper.questions.every(q => !('answer' in q)));
     assert.equal(paper.deadline - Date.parse((await get('/api/teacher/export')).body.submissions[0].startedAt), 45 * 60_000);
 
     const save = (answers, token = a.token) => post('/api/save', { token, answers, netStatus: 'offline' });
-    assert.equal((await save({ q1: 'B', q3: 'I went hiking.' })).status, 200);
+    const essay = 'My best friend is Amy. '.repeat(400).slice(0, 9000);
+    assert.equal((await save({ q1: 'B', q3: 'I went hiking.', q4: essay })).status, 200);
 
     // 偵測到外網 → 鎖定，存不了
     assert.equal((await post('/api/heartbeat', { token: a.token, netStatus: 'online' })).body.locked, true);
@@ -103,7 +105,8 @@ test('考場完整流程', async () => {
     assert.ok(!Number.isNaN(Date.parse(exp.exportedAt)));
     for (const s of exp.submissions) assert.deepEqual(Object.keys(s), ['studentId', 'answers', 'startedAt', 'submittedAt']);
     const mine = exp.submissions.find(s => s.studentId === 'stu-1');
-    assert.deepEqual(mine.answers, { q1: 'B', q3: 'I went hiking.', q2: 'A' });
+    assert.deepEqual(mine.answers, { q1: 'B', q3: 'I went hiking.', q4: essay, q2: 'A' });
+    assert.equal(mine.answers.q4.length, 9000); // 作文完整匯出，沒被截在 2000 字
     assert.ok(mine.submittedAt);
     assert.equal(exp.submissions.find(s => s.studentId === 'stu-2').submittedAt, null);
     assert.deepEqual(exp.unmatched, [{ studentNumber: '12345', name: '陳轉學', answers: { q1: 'C' } }]);

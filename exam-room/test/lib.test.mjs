@@ -64,6 +64,17 @@ test('考場包格式或版本不對就拒絕', () => {
   assert.doesNotThrow(() => L.validatePack(pack()));
 });
 
+test('作文題收到 10000 字，其他問答題截在 2000 字', () => {
+  const p = pack();
+  const long = 'a'.repeat(9000);
+  assert.deepEqual(L.cleanAnswers(p, { q3: long, q4: long }), { q3: long.slice(0, 2000), q4: long });
+  assert.equal(L.cleanAnswers(p, { q4: 'b'.repeat(12000) }).q4.length, 10000);
+  // 有選項的題目就算標了作文，也當選擇題
+  p.questions[0].essay = true;
+  assert.deepEqual(L.cleanAnswers(p, { q1: 'B' }), { q1: 'B' });
+  assert.deepEqual(L.cleanAnswers(p, { q1: long }), {});
+});
+
 test('存答案：鎖定、太久沒回報、超過寬限時間都拒絕', () => {
   const s = started();
   const t = s.takers['s:stu-1'];

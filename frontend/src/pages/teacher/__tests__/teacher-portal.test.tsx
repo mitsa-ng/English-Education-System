@@ -471,12 +471,26 @@ describe('AssignmentsPage', () => {
     await user.type(screen.getByLabelText(/考試標題/), '期末考');
     await user.type(screen.getByLabelText(/作答時間，分鐘/), '50');
     await user.click(screen.getByLabelText(/^題目 /));
-    await user.paste('1. Pick\nA) x\nB) y\n答案: A');
+    await user.paste('1. Pick\nA) x\nB) y\n答案: A\n\n2. Write about your summer.');
+    expect(screen.queryByLabelText('第 1 題是作文題')).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('第 2 題是作文題'));
+    expect(screen.getByLabelText(/^題目 /)).toHaveValue(
+      '1. Pick\nA) x\nB) y\n答案: A\n\n2. Write about your summer.\n題型: 作文',
+    );
+    expect(screen.getByLabelText('第 2 題是作文題')).toBeChecked();
     await user.click(screen.getByRole('button', { name: '建立考試' }));
     await waitFor(() =>
       expect(assignmentsApi.create).toHaveBeenCalledWith(
         'cls-1',
-        expect.objectContaining({ type: 'EXAM', title: '期末考', durationMinutes: 50 }),
+        expect.objectContaining({
+          type: 'EXAM',
+          title: '期末考',
+          durationMinutes: 50,
+          questions: [
+            expect.not.objectContaining({ essay: true }),
+            expect.objectContaining({ id: 'q2', essay: true }),
+          ],
+        }),
       ),
     );
   });

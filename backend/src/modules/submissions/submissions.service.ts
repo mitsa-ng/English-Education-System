@@ -71,7 +71,7 @@ export class SubmissionsService {
       throw this.notAcceptable('已評分的提交不可再修改', {});
     }
     const keepsAttachments = (existing?.attachments.length ?? 0) > 0 && dto.newAttachmentIds === undefined;
-    const answers = dto.answers === undefined ? undefined : cleanAnswers(dto.answers);
+    const answers = dto.answers === undefined ? undefined : cleanAnswers(dto.answers, assignment.questions);
     const hasNew =
       Boolean(dto.content) ||
       (dto.newAttachmentIds?.length ?? 0) > 0 ||
@@ -187,7 +187,10 @@ export class SubmissionsService {
       await tx.submission.update({
         where: { id: row.id },
         data: {
-          answers: cleanAnswers(Object.fromEntries(Object.entries(merged).filter(([id]) => ids.has(id)))),
+          answers: cleanAnswers(
+            Object.fromEntries(Object.entries(merged).filter(([id]) => ids.has(id))),
+            row.assignment.questions,
+          ),
           leaveCount: { increment: dto.leaves ?? 0 },
         },
       });

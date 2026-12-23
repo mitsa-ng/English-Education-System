@@ -12,7 +12,8 @@
   "questions": [
     { "id": "q1", "prompt": "He ___ to school every day.", "options": ["(A) go", "(B) goes", "(C) going"], "points": 10 },
     { "id": "q2", "prompt": "Which word means \"happy\"?", "passage": "Tom got a new bike. He was glad all day.", "options": ["(A) glad", "(B) sad", "(C) angry", "(D) tired"], "points": 10 },
-    { "id": "q3", "prompt": "Write two sentences about your weekend.", "points": 20 }
+    { "id": "q3", "prompt": "Write two sentences about your weekend.", "points": 20 },
+    { "id": "q4", "prompt": "Write an essay about your best friend.", "essay": true, "points": 30 }
   ],
   "extraMinutes": { "stu-2": 20 },
   "students": [

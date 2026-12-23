@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { autoGrade, examDeadline, objectiveScore, shuffleQuestions } from './exam';
+import { autoGrade, cleanAnswers, examDeadline, objectiveScore, shuffleQuestions } from './exam';
 
 const at = (hhmm: string) => new Date(`2026-12-20T${hhmm}:00.000Z`);
 
@@ -13,6 +13,19 @@ describe('examDeadline', () => {
 
   it('沒設時限也沒設結束時間 → 不限時', () => {
     expect(examDeadline({ dueAt: null, durationMinutes: null, extraMinutes: null }, 's', at('09:00'))).toBeNull();
+  });
+});
+
+describe('cleanAnswers', () => {
+  it('作文題留到 10000 字，其他開放題截在 2000 字', () => {
+    const questions = [{ id: 'essay', essay: true }, { id: 'short' }];
+    const long = 'I ran. '.repeat(1286).trim();
+    expect(long).toHaveLength(9001);
+    const out = cleanAnswers({ essay: long, short: long, other: 1 }, questions);
+    expect(out.essay).toBe(long);
+    expect(out.short).toHaveLength(2000);
+    expect(out).not.toHaveProperty('other');
+    expect(cleanAnswers({ essay: 'x'.repeat(12000) }, questions).essay).toHaveLength(10000);
   });
 });
 

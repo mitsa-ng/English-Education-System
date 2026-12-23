@@ -38,6 +38,7 @@ const OPTION_RE = /^[(（]?([A-Ha-h])[)）.．、:]\s*(.+)$/;
 const ANSWER_RE = /^[(（【[]?(?:答案|[參参]考答案|[標标][準准]答案|解答|正解|answer|ans|key)\s*(?:[)）】\]]\s*[:：]?|[:：])\s*(.+)$/i;
 const LETTER_ANSWER_RE = /^[(（]?([A-Ha-h])[)）]?[.．、]?$/;
 const POINTS_RE = /^(?:配分|分數|points)\s*[:：]\s*(\d+)/i;
+const ESSAY_RE = /^題型\s*[:：]\s*作文$/;
 // 也認得考卷常見的「( B ) 1. …」，括號裡是答案；「(A) 1.5」是選項不是題號
 const NUMBER_PREFIX_RE = /^(?:[(（]\s*([A-Ha-h])?\s*[)）]\s*(?=\d+\s*[.．、]\s*[^\s\d]))?\d+\s*[.)．、]\s*/;
 
@@ -51,7 +52,7 @@ function splitBlocks(text: string, numbered: boolean): string[] {
   let sawEnd = false;
   for (const raw of text.split('\n')) {
     const line = raw.trim();
-    const isEnd = ANSWER_RE.test(line) || POINTS_RE.test(line);
+    const isEnd = ANSWER_RE.test(line) || POINTS_RE.test(line) || ESSAY_RE.test(line);
     const isOption = OPTION_RE.test(line.replace(NUMBER_PREFIX_RE, ''));
     const startsNew = NUMBER_PREFIX_RE.test(line)
       ? sawDetail || numbered
@@ -93,7 +94,9 @@ function splitInlineOptions(line: string): string[] {
 
 const isPassage = (block: string): boolean =>
   !NUMBER_PREFIX_RE.test(block) &&
-  !block.split('\n').some((line) => OPTION_RE.test(line) || ANSWER_RE.test(line) || POINTS_RE.test(line));
+  !block
+    .split('\n')
+    .some((line) => OPTION_RE.test(line) || ANSWER_RE.test(line) || POINTS_RE.test(line) || ESSAY_RE.test(line));
 
 /** 克漏字、聽力常見的「1. (A) for (B) since」：只有題號和選項，沒有題幹。 */
 function isStemless(lines: string[]): boolean {
@@ -111,6 +114,7 @@ export function questionProblem(type: AssignmentType, q: AssignmentQuestion): st
   if (q.prompt.length > 2000) return '題目超過 2000 字';
   if ((q.passage?.length ?? 0) > 10000) return '前面的文章超過 10000 字';
   const count = q.options?.length ?? 0;
+  if (q.essay && count > 0) return '作文題不能有選項';
   if (type !== 'MULTIPLE_CHOICE' && !(isMixedType(type) && count > 0)) return null;
   if (count < 2) return '少於兩個選項，選項請寫成「A) …」';
   if (!q.answer) return '沒有答案，請加一行「答案: B」';
@@ -160,6 +164,7 @@ export function keepQuestionIds(
  *   B) goes
  *   答案: B
  *   配分: 5
+ * 作文題多一行「題型: 作文」。
  * 也接受 Word 常見寫法：選項寫同一行、Ans: B、答案：(B)、題與題之間沒空行。
  * 非選項 / 答案 / 配分的行都併入題幹（閱讀題可多行）。
  * withPassages：沒有題號、選項、答案、配分的段落是題組文章或大題說明，放在下一題前面。
@@ -189,6 +194,7 @@ export function parseQuestionText(
     const options: string[] = [];
     let answer: string | undefined = NUMBER_PREFIX_RE.exec(block)?.[1];
     let points: number | undefined;
+    let essay = false;
     const unnumbered = block.replace(NUMBER_PREFIX_RE, '');
     const lines = unnumbered.split('\n').flatMap(splitInlineOptions).map((line) => line.trim());
     if (unnumbered !== block && isStemless(lines)) prompt.push(STEMLESS_PROMPT);
@@ -199,6 +205,7 @@ export function parseQuestionText(
       const pts = POINTS_RE.exec(line);
       if (ans) answer = ans[1].trim();
       else if (pts) points = Number(pts[1]);
+      else if (ESSAY_RE.test(line)) essay = true;
       else if (opt && prompt.length > 0) options.push(opt[2].trim());
       else prompt.push(line);
     }
@@ -211,6 +218,7 @@ export function parseQuestionText(
       ...(options.length > 0 ? { options } : {}),
       ...(answer ? { answer } : {}),
       ...(points !== undefined ? { points } : {}),
+      ...(essay ? { essay } : {}),
     };
   });
 }
@@ -236,6 +244,7 @@ export function formatQuestionText(questions: AssignmentQuestion[] | null | unde
     .map((q, i) => {
       const lines = [...(q.passage ? [q.passage, ''] : []), `${i + 1}. ${q.prompt}`];
       (q.options ?? []).forEach((opt, idx) => lines.push(`${optionLetter(idx)}) ${opt}`));
+      if (q.essay) lines.push('題型: 作文');
       if (q.answer) lines.push(`答案: ${q.answer}`);
       if (q.points !== undefined) lines.push(`配分: ${q.points}`);
       return lines.join('\n');

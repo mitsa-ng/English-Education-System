@@ -159,4 +159,23 @@ describe('考場包 e2e', () => {
       ['GRADED', 100],
     ]);
   });
+
+  it('作文題：考場包帶 essay；匯入 5000 字作文整篇照存；作文題不能有選項', async () => {
+    const id = await exam([...MC, { id: 'q3', prompt: 'Write about your weekend.', essay: true }]);
+    const pack = await call(teacher, 'get', `assignments/${id}/exam-pack`).expect(200);
+    expect(pack.body.questions[2]).toEqual({ id: 'q3', prompt: 'Write about your weekend.', essay: true });
+
+    const essay = 'We went hiking on Saturday. '.repeat(180).trim();
+    expect(essay.length).toBeGreaterThan(5000);
+    const file = answerFile(id, {
+      submissions: [{ studentId: ids[0], answers: { q1: 'B', q3: essay }, startedAt: '2026-12-01T09:00:00.000Z', submittedAt: null }],
+    });
+    await call(teacher, 'post', `assignments/${id}/exam-pack/import`, file).expect(200);
+    const [row] = await rows(id);
+    expect((await call(teacher, 'get', `submissions/${row.submissionId}`).expect(200)).body.answers.q3).toBe(essay);
+
+    const bad = { id: 'q9', prompt: 'Pick', options: ['a', 'b'], essay: true };
+    await call(teacher, 'post', `classes/${classId}/assignments`, { title: '錯', type: 'EXAM', questions: [bad] }).expect(400);
+    await call(teacher, 'patch', `assignments/${id}`, { questions: [bad] }).expect(400);
+  });
 });

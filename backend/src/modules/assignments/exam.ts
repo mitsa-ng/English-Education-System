@@ -5,7 +5,14 @@ import { MAX_QUESTIONS } from './dto/question.dto';
 /** 時間到之後仍接受存檔的緩衝，給自動交卷的請求在路上的時間。 */
 export const SAVE_GRACE_MS = 30_000;
 
-type Question = { id?: unknown; passage?: unknown; options?: unknown; answer?: unknown; points?: unknown };
+type Question = {
+  id?: unknown;
+  passage?: unknown;
+  options?: unknown;
+  answer?: unknown;
+  points?: unknown;
+  essay?: unknown;
+};
 
 const asQuestions = (value: unknown): Question[] => (Array.isArray(value) ? (value as Question[]) : []);
 
@@ -25,12 +32,17 @@ export function examDeadline(exam: ExamTiming, studentId: string, startedAt: Dat
   return new Date(Math.min(...ends) + extra * 60_000);
 }
 
-/** 只收字串答案、去空白、上限 200 題 × 2000 字，其餘丟棄。 */
-export function cleanAnswers(raw: Record<string, unknown>): Record<string, string> {
+/** 每題作答上限；作文題放寬。 */
+const MAX_ANSWER = 2000;
+const MAX_ESSAY_ANSWER = 10000;
+
+/** 只收字串答案、去空白、上限 200 題 × 2000 字（作文題 10000 字），其餘丟棄。 */
+export function cleanAnswers(raw: Record<string, unknown>, questions: unknown): Record<string, string> {
+  const essays = new Set(asQuestions(questions).filter((q) => q.essay === true).map((q) => String(q.id)));
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw).slice(0, MAX_QUESTIONS)) {
     if (typeof value === 'string' && value.trim() && key.length <= 40) {
-      out[key] = value.trim().slice(0, 2000);
+      out[key] = value.trim().slice(0, essays.has(key) ? MAX_ESSAY_ANSWER : MAX_ANSWER);
     }
   }
   return out;

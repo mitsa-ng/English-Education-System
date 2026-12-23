@@ -41,6 +41,19 @@ Use evidence from paragraph 2.
     expect(parseQuestionText(formatQuestionText(qs))).toEqual(qs);
   });
 
+  it('「題型: 作文」標成作文題（全形冒號也可），並且 round-trip', () => {
+    const text = '第一部分：作文\n\n1. Write about your summer.\n題型：作文\n配分: 20\n\n2. Why?\n題型: 作文';
+    const qs = parseQuestionsFor('EXAM', text);
+    expect(qs).toEqual([
+      { id: 'q1', prompt: 'Write about your summer.', passage: '第一部分：作文', points: 20, essay: true },
+      { id: 'q2', prompt: 'Why?', essay: true },
+    ]);
+    expect(parseQuestionsFor('EXAM', formatQuestionText(qs))).toEqual(qs);
+    expect(parseQuestionText('1. Explain')[0].essay).toBeUndefined();
+    const withOptions = parseQuestionsFor('EXAM', '1. Pick\nA) x\nB) y\n答案: A\n題型: 作文');
+    expect(questionProblem('EXAM', withOptions[0])).toBe('作文題不能有選項');
+  });
+
   it('does not treat a prompt starting with "A." as an option', () => {
     expect(parseQuestionText('A. Read the dialogue and reply politely.')[0].prompt).toBe(
       'A. Read the dialogue and reply politely.',

@@ -64,6 +64,18 @@ describe('ExamPaper', () => {
     expect(api.submissionsApi.submit).toHaveBeenCalledTimes(1);
   });
 
+  it('作文題：大作答框、上限 10000 字元，下方即時顯示英文字數；一般問答題不變', () => {
+    const questions = [...EXAM.questions!, { id: 'q3', prompt: 'Write about your summer.', essay: true }];
+    render(<ExamPaper detail={{ ...EXAM, questions }} submission={OPEN} onFinished={onFinished} />);
+    const essay = screen.getByLabelText('第 3 題作答');
+    expect(essay).toHaveAttribute('maxLength', '10000');
+    expect(essay).toHaveAccessibleDescription('已寫 0 個英文字');
+    fireEvent.change(essay, { target: { value: "I didn't go out.\n我在家 read books." } });
+    expect(screen.getByText('已寫 6 個英文字')).toBeInTheDocument();
+    expect(screen.getByLabelText('第 2 題作答')).toHaveAttribute('maxLength', '2000');
+    expect(screen.getAllByText(/個英文字/)).toHaveLength(1);
+  });
+
   it('斷線時答案留在裝置上，重新開啟會帶回並補存', async () => {
     api.submissionsApi.submit.mockRejectedValue(new ApiError('連不上伺服器', 0));
     const first = open();

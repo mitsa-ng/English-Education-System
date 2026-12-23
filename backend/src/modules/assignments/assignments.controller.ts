@@ -19,6 +19,7 @@ import { CurrentUser, type AuthenticatedUser } from '../../common/decorators/cur
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CopyAssignmentDto } from './dto/copy-assignment.dto';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
+import { ImportExamAnswersDto } from './dto/import-exam-answers.dto';
 import { ListAssignmentsQueryDto } from './dto/list-assignments-query.dto';
 import { SetGroupsDto } from './dto/set-groups.dto';
 import { UpdateAssignmentDto } from './dto/update-assignment.dto';
@@ -99,6 +100,25 @@ export class AssignmentsController {
     @Body() dto: CopyAssignmentDto,
   ) {
     return this.assignments.copy(user, assignmentId, dto);
+  }
+
+  @Get('assignments/:assignmentId/exam-pack')
+  @Roles('TEACHER')
+  @ApiOperation({ summary: '下載考場包（離線考場用，不含標準答案）' })
+  async exportExamPack(@CurrentUser() user: AuthenticatedUser, @Param('assignmentId') assignmentId: string) {
+    return this.assignments.exportExamPack(user, assignmentId);
+  }
+
+  @Post('assignments/:assignmentId/exam-pack/import')
+  @Roles('TEACHER')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '匯入考場答卷（已評分或已發還的不覆蓋，可重複匯入）' })
+  async importExamAnswers(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('assignmentId') assignmentId: string,
+    @Body() dto: ImportExamAnswersDto,
+  ) {
+    return this.assignments.importExamAnswers(user, assignmentId, dto);
   }
 
   @Delete('assignments/:assignmentId/attachments/:attachmentId')

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
+import { MAX_QUESTIONS } from './dto/question.dto';
 
 /** 時間到之後仍接受存檔的緩衝，給自動交卷的請求在路上的時間。 */
 export const SAVE_GRACE_MS = 30_000;
@@ -22,6 +23,17 @@ export function examDeadline(exam: ExamTiming, studentId: string, startedAt: Dat
   if (ends.length === 0) return null;
   const extra = (exam.extraMinutes as Record<string, number> | null)?.[studentId] ?? 0;
   return new Date(Math.min(...ends) + extra * 60_000);
+}
+
+/** 只收字串答案、去空白、上限 200 題 × 2000 字，其餘丟棄。 */
+export function cleanAnswers(raw: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw).slice(0, MAX_QUESTIONS)) {
+    if (typeof value === 'string' && value.trim() && key.length <= 40) {
+      out[key] = value.trim().slice(0, 2000);
+    }
+  }
+  return out;
 }
 
 const letterOf = (value: unknown): string =>

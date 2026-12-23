@@ -17,10 +17,11 @@ import { AiSettingsService } from '../ai-settings/ai-settings.service';
 import { buildPageResult, toSkipTake, type PageResult } from '../../common/types/pagination';
 import type { CopyAssignmentDto } from './dto/copy-assignment.dto';
 import type { CreateAssignmentDto } from './dto/create-assignment.dto';
+import type { ImportExamAnswersDto } from './dto/import-exam-answers.dto';
 import type { ListAssignmentsQueryDto } from './dto/list-assignments-query.dto';
 import type { SetGroupsDto } from './dto/set-groups.dto';
 import type { UpdateAssignmentDto } from './dto/update-assignment.dto';
-import { autoGrade, shuffleQuestions } from './exam';
+import { autoGrade, cleanAnswers, shuffleQuestions } from './exam';
 import { ExamCollector } from './exam-collector';
 
 /** 題目拿掉標準答案，任何回給學生的題目都要經過這裡。 */
@@ -398,6 +399,92 @@ export class AssignmentsService {
       where: { id: assignmentId },
       data: { archivedAt: new Date() },
     });
+  }
+
+  /** 考場包：給離線考場程式的考卷與名單，題目一律拿掉標準答案。 */
+  async exportExamPack(user: AuthenticatedUser, assignmentId: string): Promise<Record<string, unknown>> {
+    const exam = await this.findOwnedExam(user, assignmentId);
+    const enrollments = await this.prisma.classEnrollment.findMany({
+      where: { classId: exam.classId, status: 'ACTIVE' },
+      select: { student: { select: { id: true, studentNumber: true, user: { select: { name: true } } } } },
+      orderBy: { enrolledAt: 'asc' },
+    });
+    return {
+      format: 'ees-exam-pack',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      assignment: {
+        id: exam.id,
+        title: exam.title,
+        description: exam.description,
+        durationMinutes: exam.durationMinutes,
+        shuffleQuestions: exam.shuffleQuestions,
+      },
+      questions: withoutAnswers(exam.questions) ?? [],
+      extraMinutes: exam.extraMinutes ?? {},
+      students: enrollments.map(({ student }) => ({
+        id: student.id,
+        name: student.user.name,
+        studentNumber: student.studentNumber,
+      })),
+    };
+  }
+
+  /** 匯入考場答卷：每人一份，照線上交卷的流程收卷與自動計分；重複匯入結果相同。 */
+  async importExamAnswers(
+    user: AuthenticatedUser,
+    assignmentId: string,
+    dto: ImportExamAnswersDto,
+  ): Promise<{ imported: number; skipped: { studentId: string; reason: string }[] }> {
+    const exam = await this.findOwnedExam(user, assignmentId);
+    if (dto.assignmentId !== assignmentId) {
+      throw AppException.badRequest(ErrorCode.COMMON_VALIDATION_FAILED, '這份答卷不是這場考試的', {
+        assignmentId: dto.assignmentId,
+      });
+    }
+    const enrollments = await this.prisma.classEnrollment.findMany({
+      where: { classId: exam.classId, status: 'ACTIVE' },
+      select: { studentId: true },
+    });
+    const enrolled = new Set(enrollments.map((e) => e.studentId));
+    const questionIds = new Set((withoutAnswers(exam.questions) ?? []).map((q) => q.id));
+
+    let imported = 0;
+    const skipped: { studentId: string; reason: string }[] = [];
+    for (const item of dto.submissions) {
+      const { studentId } = item;
+      if (!enrolled.has(studentId)) {
+        skipped.push({ studentId, reason: '不是這個班級的學生' });
+        continue;
+      }
+      const where = { assignmentId_studentId: { assignmentId, studentId } };
+      const existing = await this.prisma.submission.findUnique({ where, select: { status: true } });
+      if (existing?.status === 'GRADED' || existing?.status === 'RETURNED') {
+        skipped.push({ studentId, reason: existing.status === 'GRADED' ? '已評分，沒有覆蓋' : '已發還，沒有覆蓋' });
+        continue;
+      }
+      const answers = cleanAnswers(
+        Object.fromEntries(Object.entries(item.answers).filter(([id]) => questionIds.has(id))),
+      );
+      const startedAt = new Date(item.startedAt);
+      // 先放回作答中，再走線上交卷的 finish()，狀態與自動計分才會一致
+      const row = await this.prisma.submission.upsert({
+        where,
+        create: { assignmentId, studentId, status: 'IN_PROGRESS', answers, startedAt },
+        update: { status: 'IN_PROGRESS', answers, startedAt, grade: null, gradedAt: null },
+      });
+      await this.exams.finish(row.id, new Date(item.submittedAt ?? dto.exportedAt));
+      imported += 1;
+    }
+    return { imported, skipped };
+  }
+
+  private async findOwnedExam(user: AuthenticatedUser, assignmentId: string) {
+    const assignment = await this.findOwned(user, assignmentId);
+    if (assignment.type !== 'EXAM') {
+      throw AppException.badRequest(ErrorCode.COMMON_VALIDATION_FAILED, '只有考試可以使用考場包', { assignmentId });
+    }
+    return assignment;
   }
 
   private async findOwned(user: AuthenticatedUser, assignmentId: string) {

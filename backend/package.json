@@ -18,9 +18,6 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:validate": "prisma validate"
   },
-  "prisma": {
-    "schema": "prisma/schema.prisma"
-  },
   "overrides": {
     "deepmerge-ts": "^8.0.0",
     "effect": "^3.22.1"

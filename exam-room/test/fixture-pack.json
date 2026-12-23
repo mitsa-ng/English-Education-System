@@ -1,0 +1,22 @@
+{
+  "format": "ees-exam-pack",
+  "version": 1,
+  "exportedAt": "2026-12-20T08:00:00.000Z",
+  "assignment": {
+    "id": "asg-fixture-001",
+    "title": "八年級第一次段考",
+    "description": "請先讀完短文再作答。",
+    "durationMinutes": 45,
+    "shuffleQuestions": true
+  },
+  "questions": [
+    { "id": "q1", "prompt": "He ___ to school every day.", "options": ["(A) go", "(B) goes", "(C) going"], "points": 10 },
+    { "id": "q2", "prompt": "Which word means \"happy\"?", "passage": "Tom got a new bike. He was glad all day.", "options": ["(A) glad", "(B) sad", "(C) angry", "(D) tired"], "points": 10 },
+    { "id": "q3", "prompt": "Write two sentences about your weekend.", "points": 20 }
+  ],
+  "extraMinutes": { "stu-2": 20 },
+  "students": [
+    { "id": "stu-1", "name": "王小明", "studentNumber": "11001" },
+    { "id": "stu-2", "name": "李 美玲", "studentNumber": "11002" }
+  ]
+}

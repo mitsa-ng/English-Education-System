@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>電腦教室考場</title>
+<style>
+  body { font-family: system-ui, sans-serif; display: grid; place-items: center; height: 100vh; margin: 0; padding: 0 2em; color: #333; }
+</style>
+</head>
+<body>
+<!-- 考場程式啟動好之後，桌面程式會把這個視窗換成老師頁面 -->
+<p id="msg">考場啟動中，請稍候…</p>
+<script>
+  // 考場程式沒啟動成功時，桌面程式會回報原因，寫在這裡讓老師看到
+  const timer = setInterval(async () => {
+    const err = await window.__TAURI_INTERNALS__.invoke('failure').catch(() => null);
+    if (!err) return;
+    clearInterval(timer);
+    const msg = document.getElementById('msg');
+    msg.style.whiteSpace = 'pre-wrap';
+    msg.textContent = err + '\n\n關掉這個視窗就會結束。';
+  }, 300);
+</script>
+</body>
+</html>

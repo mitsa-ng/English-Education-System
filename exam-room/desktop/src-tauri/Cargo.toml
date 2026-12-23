@@ -1,0 +1,21 @@
+[package]
+name = "exam-room"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+tauri-plugin-single-instance = "2"
+# 不用 tauri-plugin-dialog：它會把網頁的 confirm() 換成非同步版，老師頁面的確認就失效了
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
+
+# 只為了在 Mac 補上網頁 confirm() 的對話框，版本跟 wry 用的一樣
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"

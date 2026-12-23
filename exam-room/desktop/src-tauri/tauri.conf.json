@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "電腦教室考場",
+  "mainBinaryName": "exam-room",
+  "version": "0.1.0",
+  "identifier": "org.english-education.exam-room",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "電腦教室考場",
+        "url": "loading.html",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "externalBin": ["binaries/node"],
+    "resources": {
+      "../../server.mjs": "server/server.mjs",
+      "../../lib.mjs": "server/lib.mjs",
+      "../../public/": "server/public/",
+      "../start.mjs": "server/start.mjs"
+    },
+    "macOS": {
+      "signingIdentity": "-",
+      "hardenedRuntime": false
+    }
+  }
+}

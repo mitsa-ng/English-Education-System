@@ -608,6 +608,30 @@ describe('AssignmentsPage', () => {
     expect(assignmentsApi.importExamAnswers).toHaveBeenCalledWith('asg-1', answers);
     expect(vi.mocked(submissionsApi.listAllByAssignment).mock.calls.length).toBeGreaterThan(loads);
   });
+
+  it('下載考場程式：照老師的電腦給 Windows、Mac 或 zip', async () => {
+    const user = userEvent.setup();
+    mockPage({ ...MOCK_ASSIGNMENT_DRAFT, type: 'EXAM', title: '段考' });
+    vi.mocked(discoveryApi.getDiscoveryInfo).mockResolvedValue({ softwareVersion: '1.2.0' } as DiscoveryInfo);
+    const location = { href: '' };
+    vi.stubGlobal('location', location);
+    const ua = vi.spyOn(navigator, 'userAgent', 'get');
+
+    renderWithProviders(<AssignmentsPage examOnly />, ['/teacher/exams']);
+    const button = await screen.findByRole('button', { name: '下載考場程式' });
+    const base = 'https://github.com/mitsa-ng/English-Education-System/releases/download/v1.2.0/';
+    for (const [agent, file] of [
+      ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'exam-room-windows-setup.exe'],
+      ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'exam-room-mac.dmg'],
+      ['Mozilla/5.0 (X11; Linux x86_64)', 'exam-room.zip'],
+    ]) {
+      ua.mockReturnValue(agent);
+      await user.click(button);
+      await waitFor(() => expect(location.href).toBe(base + file));
+    }
+    ua.mockRestore();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('GradingWorkspacePage', () => {

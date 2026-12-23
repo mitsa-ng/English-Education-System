@@ -1,0 +1,64 @@
+name: Exam room desktop
+
+# PR 動到考場程式時先建置一次，確定兩個系統都包得起來；推 v* tag 時再把安裝檔附到同一個 Release
+on:
+  pull_request:
+    paths:
+      - "exam-room/**"
+      - ".github/workflows/desktop.yml"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Apple 晶片的建置機器常常排不到（排隊 15 分鐘就被取消），Intel 機器一樣能包出兩種晶片都能跑的 universal 版
+          - os: macos-15-intel
+            target: universal-apple-darwin
+            bundle: dmg
+            out: exam-room-mac.dmg
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundle: nsis
+            out: exam-room-windows-setup.exe
+    defaults:
+      run:
+        shell: bash
+        working-directory: exam-room/desktop
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Rust targets
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Download bundled Node
+        run: sh get-node.sh ${{ matrix.target }}
+
+      - name: Build installer
+        run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.bundle == 'dmg' && 'dmg' || 'exe' }} "${{ matrix.out }}"
+          # 映像檔那邊的 installer job 也會建立 Release，誰先到誰建立，另一個改成上傳
+          gh release create "$GITHUB_REF_NAME" "${{ matrix.out }}" --generate-notes --prerelease=${{ contains(github.ref_name, '-') }} \
+            || gh release upload "$GITHUB_REF_NAME" "${{ matrix.out }}" --clobber

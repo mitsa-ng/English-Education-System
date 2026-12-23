@@ -23,7 +23,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Apple 晶片的建置機器常常排不到（排隊 15 分鐘就被取消），Intel 機器一樣能包出兩種晶片都能跑的 universal 版
+          - os: macos-15-intel
             target: universal-apple-darwin
             bundle: dmg
             out: exam-room-mac.dmg

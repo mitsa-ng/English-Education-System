@@ -11,9 +11,8 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if "%PORT%"=="" set PORT=8080
-rem 等兩秒讓考場先啟動，再打開老師頁面
-start "" /b cmd /c "timeout /t 2 /nobreak >nul & start "" http://localhost:%PORT%/teacher"
+rem 考場會自己找空的連接埠，再打開老師頁面
+set OPEN_BROWSER=1
 node server.mjs %*
 echo 考場已經停止。
 pause

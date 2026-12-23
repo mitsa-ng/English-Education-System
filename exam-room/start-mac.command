@@ -8,8 +8,6 @@ if ! command -v node >/dev/null 2>&1; then
   read -r _
   exit 1
 fi
-port=${PORT:-8080}
-(sleep 1 && open "http://localhost:$port/teacher") &
-node server.mjs "$@"
+OPEN_BROWSER=1 node server.mjs "$@"
 echo "考場已經停止。按 Enter 關閉。"
 read -r _

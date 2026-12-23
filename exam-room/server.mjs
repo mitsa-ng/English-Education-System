@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as L from './lib.mjs';
 
@@ -16,7 +17,10 @@ if (Number(process.versions.node.split('.')[0]) < 20) {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATA_DIR || path.join(here, 'data');
-const port = Number(process.env.PORT) || 8080;
+// 有指定 PORT 就只用那個；沒指定就從 8080 開始找空的，被佔用就往後試
+const fixedPort = Number(process.env.PORT) || null;
+const LAST_PORT = 8099;
+let port = fixedPort ?? 8080;
 let state = null;
 const seats = new Map(); // 只放記憶體：重開考場後學生頁一分鐘內會再回報
 
@@ -157,12 +161,26 @@ try {
 }
 
 server.on('error', e => {
-  console.error(e.code === 'EADDRINUSE' ? `連接埠 ${port} 已經有程式在用。考場可能已經開著了，或換一個 PORT 再試。` : e.message);
+  if (e.code === 'EADDRINUSE' && !fixedPort && port < LAST_PORT) return server.listen(++port);
+  console.error(e.code === 'EADDRINUSE'
+    ? (fixedPort ? `連接埠 ${port} 已經有程式在用。考場可能已經開著了，或換一個 PORT 再試。` : `8080 到 ${LAST_PORT} 的連接埠都有程式在用，請關掉一些程式再試。`)
+    : e.message);
   process.exit(1);
 });
-server.listen(port, () => {
-  console.log(`考場已啟動。老師在這台電腦打開：http://localhost:${port}/teacher`);
+
+// 啟動檔設 OPEN_BROWSER=1：考場自己打開老師頁，因為只有考場知道最後用了哪個連接埠
+function openBrowser(url) {
+  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
+    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+  spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+}
+
+server.on('listening', () => {
+  const teacherUrl = `http://localhost:${port}/teacher`;
+  console.log(`考場已啟動。老師在這台電腦打開：${teacherUrl}`);
+  if (process.env.OPEN_BROWSER === '1') openBrowser(teacherUrl);
   for (const u of lanUrls()) console.log(`學生打開：${u}`);
   if (state) console.log(`已載入：${state.pack.assignment.title}`);
   console.log('關掉這個視窗，考場就會停止。');
 });
+server.listen(port);

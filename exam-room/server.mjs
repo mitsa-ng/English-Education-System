@@ -45,7 +45,9 @@ function resumeLatest() {
   if (!fs.existsSync(dataDir)) return;
   const latest = fs.readdirSync(dataDir).filter(f => f.endsWith('.json'))
     .map(f => path.join(dataDir, f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-  if (latest) state = JSON.parse(fs.readFileSync(latest, 'utf8'));
+  if (!latest) return;
+  const saved = JSON.parse(fs.readFileSync(latest, 'utf8'));
+  state = L.resumeState(saved, saved.pack); // 舊版存檔缺的欄位在這裡補上
 }
 
 // ---------- HTTP ----------
@@ -66,13 +68,15 @@ const routes = {
   'POST /api/teacher/start': () => L.startExam(need(), roomCode()),
   'POST /api/teacher/end': () => L.endExam(need()),
   'POST /api/teacher/release': b => L.release(need(), b.key, Date.now()),
-  'POST /api/teacher/assign': b => L.assign(need(), b.key, b.studentId),
+  'POST /api/teacher/assign': b => L.assign(need(), b.key, b.studentId, Date.now()),
+  'GET /api/teacher/monitor': () => L.monitorView(need(), Date.now()),
   'GET /api/teacher/export': () => L.buildExport(need(), Date.now()),
   'POST /api/login': b => L.login(need(), b, newToken(), Date.now()),
   'POST /api/me': b => L.me(need(), b.token),
   'POST /api/start': b => L.startTaking(need(), b.token, b.netStatus, Date.now()),
   'POST /api/heartbeat': b => L.heartbeat(need(), b.token, b.netStatus, Date.now()),
   'POST /api/save': b => L.saveAnswers(need(), b.token, b, Date.now()),
+  'POST /api/activity': b => L.activity(need(), b.token, b, Date.now()),
   'POST /api/submit': b => L.submit(need(), b.token, b, Date.now()),
 };
 

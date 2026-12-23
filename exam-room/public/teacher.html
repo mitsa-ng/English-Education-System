@@ -36,6 +36,26 @@
     </section>
 
     <section class="card">
+      <h2>即時監控</h2>
+      <p>每秒更新。點一位學生，看他現在的作答。「離開畫面」和「貼上」只是提醒，不代表一定作弊。</p>
+      <div id="monitor" class="grid"></div>
+    </section>
+
+    <dialog id="closeup" aria-labelledby="cuTitle">
+      <div class="cu-head">
+        <h2 id="cuTitle"></h2>
+        <button id="cuClose" type="button">關閉</button>
+      </div>
+      <p id="cuMsg" class="msg" role="alert" hidden></p>
+      <p id="cuStatus"></p>
+      <div id="cuActions" class="buttons"></div>
+      <div class="cu-body">
+        <section><h3>考卷（照這位學生的題目順序）</h3><ol id="cuPaper" class="plain"></ol></section>
+        <section><h3>紀錄（新的在上面）</h3><ol id="cuEvents" class="plain"></ol></section>
+      </div>
+    </dialog>
+
+    <section class="card">
       <h2>學生</h2>
       <table><thead><tr><th>學號</th><th>姓名</th><th>狀態</th><th>已答</th><th>延長</th><th></th></tr></thead><tbody id="students"></tbody></table>
     </section>

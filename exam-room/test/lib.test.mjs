@@ -182,3 +182,98 @@ test('舊版存檔裡的待確認登入，重新載入後變成名單外可以�
   assert.equal(s.pending, undefined);
   assert.equal(L.me(s, 'tok-old').state, 'active');
 });
+
+test('即時監控：離開畫面算一次、回來再離開再算一次，移到哪一題、貼上都記下來', () => {
+  const s = started();
+  const t = s.takers['s:stu-1'];
+  assert.equal(t.focused, true);
+  L.activity(s, 'tok-a', { type: 'blur' }, T0 + 1000);
+  L.activity(s, 'tok-a', { type: 'blur' }, T0 + 1100); // 同一次離開不重複算
+  assert.equal(t.focused, false);
+  assert.equal(t.leftCount, 1);
+  L.activity(s, 'tok-a', { type: 'focus' }, T0 + 2000);
+  L.activity(s, 'tok-a', { type: 'blur' }, T0 + 3000);
+  assert.equal(t.leftCount, 2);
+  L.activity(s, 'tok-a', { type: 'question', questionId: 'q3' }, T0 + 4000);
+  L.activity(s, 'tok-a', { type: 'question', questionId: 'q999' }, T0 + 4100); // 沒有這題就不理
+  assert.equal(t.current, 'q3');
+  L.activity(s, 'tok-a', { type: 'paste', questionId: 'q3', chars: '42' }, T0 + 5000);
+  L.activity(s, 'tok-a', { type: 'hack' }, T0 + 6000); // 不認得的種類不理
+  assert.equal(t.pasteCount, 1);
+  assert.equal(t.lastActiveAt, T0 + 5000);
+  assert.deepEqual(t.events.map(e => e.type), ['login', 'start', 'blur', 'focus', 'blur', 'question', 'paste']);
+  assert.deepEqual(t.events.at(-1), { at: T0 + 5000, type: 'paste', questionId: 'q3', chars: 42 });
+});
+
+test('即時監控：紀錄只留最新 200 筆；同一題 30 秒內只記一筆儲存', () => {
+  const s = started();
+  const t = s.takers['s:stu-1'];
+  for (let i = 0; i < 300; i++) L.activity(s, 'tok-a', { type: i % 2 ? 'focus' : 'blur' }, T0 + i);
+  assert.equal(t.events.length, 200);
+  assert.equal(t.events.at(-1).at, T0 + 299);
+  assert.equal(t.leftCount, 150);
+
+  const s2 = started();
+  const t2 = s2.takers['s:stu-1'];
+  const save = (answers, at) => L.saveAnswers(s2, 'tok-a', { answers, netStatus: 'offline' }, at);
+  save({ q3: 'a' }, T0 + 1000);
+  save({ q3: 'ab' }, T0 + 2000);
+  save({ q3: 'abc', q1: 'B' }, T0 + 3000);
+  save({ q3: 'abc' }, T0 + 40_000); // 答案沒變，不記
+  save({ q3: 'abcd' }, T0 + 41_000);
+  const saves = t2.events.filter(e => e.type === 'save').map(e => [e.questionId, e.at - T0]);
+  assert.deepEqual(saves, [['q3', 1000], ['q1', 3000], ['q3', 41_000]]);
+  assert.equal(t2.lastActiveAt, T0 + 41_000);
+});
+
+test('即時監控：交卷後、登入失效都不收動作', () => {
+  const s = started();
+  L.submit(s, 'tok-a', { answers: {}, netStatus: 'offline' }, T0 + 1000);
+  assert.throws(() => L.activity(s, 'tok-a', { type: 'blur' }, T0 + 2000), e => e.status === 409);
+  assert.throws(() => L.activity(s, 'nope', { type: 'blur' }, T0 + 2000), e => e.status === 401);
+  assert.equal(s.takers['s:stu-1'].leftCount, 0);
+  assert.equal(s.takers['s:stu-1'].events.at(-1).type, 'submit');
+});
+
+test('舊版存檔沒有監控欄位也能載入', () => {
+  const s = started();
+  for (const t of Object.values(s.takers)) for (const k of ['current', 'focused', 'leftCount', 'pasteCount', 'lastActiveAt', 'events']) delete t[k];
+  const old = JSON.parse(JSON.stringify(s));
+  L.resumeState(old, old.pack);
+  const t = old.takers['s:stu-1'];
+  assert.deepEqual([t.focused, t.leftCount, t.events], [true, 0, []]);
+  L.activity(old, 'tok-a', { type: 'blur' }, T0 + 1000);
+  L.saveAnswers(old, 'tok-a', { answers: { q1: 'A' }, netStatus: 'offline' }, T0 + 2000);
+  assert.equal(L.monitorView(old, T0).takers.find(x => x.key === 's:stu-1').leftCount, 1);
+});
+
+test('即時監控畫面：每位學生都有題目順序、答案和紀錄（新的在前），依學號排', () => {
+  const s = started();
+  L.login(s, { roomCode: '1234', studentNumber: '10999', name: '陳轉學', netStatus: 'offline' }, 'tok-u', T0);
+  L.saveAnswers(s, 'tok-a', { answers: { q4: 'Hi there.\nBye.' }, netStatus: 'offline' }, T0 + 1000);
+  L.activity(s, 'tok-a', { type: 'blur' }, T0 + 2000);
+  L.heartbeat(s, 'tok-a', 'online', T0 + 3000);
+  const v = L.monitorView(s, T0 + 4000);
+  assert.deepEqual(v.takers.map(t => t.studentNumber), ['10999', '11001', '11002']);
+  const a = v.takers.find(t => t.key === 's:stu-1');
+  assert.deepEqual(a.answers, { q4: 'Hi there.\nBye.' });
+  assert.deepEqual(a.events.map(e => e.type), ['lock', 'blur', 'save', 'start', 'login']);
+  assert.equal(a.status, '鎖定（偵測到外網）');
+  assert.deepEqual([...a.order].sort(), ['q1', 'q2', 'q3', 'q4']);
+  assert.deepEqual(a.order, L.startTaking(s, 'tok-a', 'offline', T0 + 5000).questions.map(q => q.id)); // 和學生看到的順序一樣
+  assert.equal(v.questions.q4.essay, true);
+  for (const t of v.takers) assert.ok(Array.isArray(t.events) && t.answers && t.order.length === 4);
+  assert.equal(v.takers[0].unmatched, true);
+});
+
+test('老師的操作也記在紀錄裡；指定後名單外的紀錄跟著移過去', () => {
+  const s = started();
+  L.login(s, { roomCode: '1234', studentNumber: '1102', name: '李美鈴', netStatus: 'offline' }, 'tok-w', T0);
+  L.startTaking(s, 'tok-w', 'offline', T0 + 1000);
+  L.activity(s, 'tok-w', { type: 'blur' }, T0 + 2000);
+  const [w] = L.teacherView(s, T0).walkIns;
+  L.assign(s, w.key, 'stu-2', T0 + 3000);
+  const t = s.takers['s:stu-2'];
+  assert.equal(t.leftCount, 1);
+  assert.deepEqual(t.events.map(e => e.type), ['login', 'start', 'blur', 'assign']);
+});

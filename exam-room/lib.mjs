@@ -3,6 +3,9 @@ import net from 'node:net';
 
 export const GRACE_MS = 30_000; // 時間到後再多收 30 秒，避免最後一次自動儲存被擋掉
 export const STALE_MS = 60_000; // 超過 60 秒沒回報「連不上外網」就不收答案
+export const LOG_MAX = 200; // 每位學生只留最新的 200 筆紀錄
+export const SAVE_LOG_MS = 30_000; // 同一題 30 秒內只記一筆「儲存」，免得紀錄被洗版
+export const ACTIVITY_TYPES = ['blur', 'focus', 'question', 'paste'];
 export const ONLINE_MSG = '這台電腦連得上外網，請關閉 Wi-Fi 或拔掉網路線後再試';
 
 export class ExamError extends Error {
@@ -131,11 +134,19 @@ export function cleanAnswers(pack, answers) {
 
 // ---------- 考場狀態 ----------
 
+// 即時監控用的欄位；舊版存檔沒有這些，載入時補上
+const watchDefaults = () => ({ current: null, focused: true, leftCount: 0, pasteCount: 0, lastActiveAt: null, events: [] });
+
 const blankTaker = (key, studentId, studentNumber, name) => ({
   key, studentId, studentNumber: studentNumber ?? '', name: name ?? '',
   token: null, waitingToken: null, startedAt: null, submittedAt: null,
-  answers: {}, locked: false, lockedAt: null, lastOfflineAt: null,
+  answers: {}, locked: false, lockedAt: null, lastOfflineAt: null, ...watchDefaults(),
 });
+
+function log(t, now, type, extra) {
+  t.events.push({ at: now, type, ...extra });
+  if (t.events.length > LOG_MAX) t.events.splice(0, t.events.length - LOG_MAX);
+}
 
 export function newState(pack) {
   return resumeState({ status: 'idle', roomCode: null, takers: {}, nextId: 1 }, pack);
@@ -145,6 +156,7 @@ export function newState(pack) {
 export function resumeState(state, pack) {
   state.pack = pack;
   for (const s of pack.students) state.takers['s:' + s.id] ??= blankTaker('s:' + s.id, s.id, s.studentNumber, s.name);
+  for (const t of Object.values(state.takers)) for (const [k, v] of Object.entries(watchDefaults())) t[k] ??= v;
   // 舊版存檔裡還在「待確認」的登入，改成名單外直接作答
   for (const p of Object.values(state.pending ?? {})) addWalkIn(state, p.token, p.studentNumber, p.name, Date.parse(p.at));
   delete state.pending;
@@ -154,7 +166,8 @@ export function resumeState(state, pack) {
 // 名單上找不到的登入：先讓學生作答，老師之後再用「指定為…」對到名單上的人
 function addWalkIn(state, token, studentNumber, name, now) {
   const key = 'u:' + state.nextId++;
-  state.takers[key] = { ...blankTaker(key, null, studentNumber, name), token, lastOfflineAt: now };
+  const t = state.takers[key] = { ...blankTaker(key, null, studentNumber, name), token, lastOfflineAt: now, lastActiveAt: now };
+  log(t, now, 'login');
 }
 
 export function startExam(state, roomCode) {
@@ -197,9 +210,11 @@ export function login(state, { roomCode, studentNumber, name, netStatus } = {}, 
     return { token, state: 'active' };
   }
   const t = state.takers['s:' + s.id];
-  if (t.token) { t.waitingToken = token; return { token, state: 'waiting' }; }
+  if (t.token) { t.waitingToken = token; log(t, now, 'seatWait'); return { token, state: 'waiting' }; }
   t.token = token;
   t.lastOfflineAt = now;
+  t.lastActiveAt = now;
+  log(t, now, 'login');
   return { token, state: 'active' };
 }
 
@@ -213,15 +228,17 @@ export function me(state, token) {
 // 一次外網偵測的結果。作答中收到「連得上」就鎖定，學生自己解不開
 function report(t, netStatus, now) {
   if (netStatus === 'offline') t.lastOfflineAt = now;
-  else if (t.startedAt && !t.submittedAt && !t.locked) { t.locked = true; t.lockedAt = now; }
+  else if (t.startedAt && !t.submittedAt && !t.locked) { t.locked = true; t.lockedAt = now; log(t, now, 'lock'); }
 }
+
+const orderOf = (state, t) => orderFor(state.pack.questions, t.seed ?? t.studentId ?? t.key, state.pack.assignment.shuffleQuestions);
 
 function paperFor(state, t) {
   const { assignment } = state.pack;
   return {
     title: assignment.title,
     description: assignment.description ?? null,
-    questions: orderFor(state.pack.questions, t.seed ?? t.studentId ?? t.key, assignment.shuffleQuestions)
+    questions: orderOf(state, t)
       .map(q => ({ id: q.id, prompt: q.prompt, passage: q.passage, options: q.options, points: q.points, essay: isEssay(q) })),
     answers: t.answers,
     deadline: deadlineMs(state.pack, t.studentId, t.startedAt),
@@ -235,7 +252,9 @@ export function startTaking(state, token, netStatus, now) {
   if (state.status !== 'running' && !t.startedAt) fail(409, '考試還沒開始或已經結束。');
   report(t, netStatus, now);
   if (netStatus !== 'offline') fail(403, ONLINE_MSG);
+  log(t, now, t.startedAt ? 'reload' : 'start');
   t.startedAt ??= iso(now);
+  t.lastActiveAt = now;
   return { ...paperFor(state, t), now };
 }
 
@@ -264,7 +283,13 @@ export function saveAnswers(state, token, { answers, netStatus } = {}, now) {
   if (netStatus === 'online') report(t, 'online', now);
   const why = saveBlocker(state, t, now) ?? (netStatus === 'offline' ? null : ONLINE_MSG);
   if (why) fail(409, why);
-  Object.assign(t.answers, cleanAnswers(state.pack, answers));
+  const clean = cleanAnswers(state.pack, answers);
+  for (const [id, v] of Object.entries(clean)) {
+    const recent = t.events.some(e => e.type === 'save' && e.questionId === id && now - e.at < SAVE_LOG_MS);
+    if (t.answers[id] !== v && !recent) log(t, now, 'save', { questionId: id });
+  }
+  Object.assign(t.answers, clean);
+  t.lastActiveAt = now;
   return { savedAt: now };
 }
 
@@ -272,7 +297,35 @@ export function submit(state, token, body, now) {
   const t = activeTaker(state, token);
   saveAnswers(state, token, body, now);
   t.submittedAt = iso(now);
+  log(t, now, 'submit');
   return { submittedAt: t.submittedAt };
+}
+
+// 學生頁回報的動作：離開或回到畫面、移到哪一題、貼上。只是提醒老師，不擋作答
+export function activity(state, token, { type, questionId, chars } = {}, now) {
+  const t = activeTaker(state, token);
+  if (!t.startedAt) fail(409, '還沒開始作答。');
+  if (t.submittedAt) fail(409, '已經交卷，不能再修改。');
+  if (!ACTIVITY_TYPES.includes(type)) return;
+  t.lastActiveAt = now;
+  const q = state.pack.questions.some(x => x.id === questionId) ? questionId : undefined;
+  if (type === 'blur') {
+    if (!t.focused) return;
+    t.focused = false;
+    t.leftCount++;
+    log(t, now, 'blur');
+  } else if (type === 'focus') {
+    if (t.focused) return;
+    t.focused = true;
+    log(t, now, 'focus');
+  } else if (type === 'question') {
+    if (!q || q === t.current) return;
+    t.current = q;
+    log(t, now, 'question', { questionId: q });
+  } else {
+    t.pasteCount++;
+    log(t, now, 'paste', { questionId: q, chars: Math.max(0, Math.min(1e6, Math.floor(Number(chars) || 0))) });
+  }
 }
 
 // ---------- 老師的操作 ----------
@@ -282,22 +335,25 @@ const takerOf = (state, key) => state.takers[key] ?? fail(404, '找不到這位�
 // 先處理換座位，再處理鎖定；鎖定要等那台電腦之後回報過「連不上外網」才放得開
 export function release(state, key, now) {
   const t = takerOf(state, key);
-  if (t.waitingToken) { t.token = t.waitingToken; t.waitingToken = null; return; }
+  if (t.waitingToken) { t.token = t.waitingToken; t.waitingToken = null; log(t, now, 'seat'); return; }
   if (!t.locked) fail(409, '這位學生不需要放行。');
   if (!(t.lastOfflineAt > t.lockedAt)) fail(409, '這台電腦還沒回報已經斷網。請學生關掉 Wi-Fi 或拔網路線，等 20 秒再按放行。');
   t.locked = false;
   t.lockedAt = null;
+  log(t, now, 'release');
 }
 
 // 老師認出名單外的學生是誰：把答案和作答時間移到那位學生名下，學生那台電腦照常繼續寫
-export function assign(state, key, studentId) {
+export function assign(state, key, studentId, now) {
   const u = takerOf(state, key);
   if (u.studentId) fail(409, '這位學生已經在名單上了。');
   const t = takerOf(state, 's:' + studentId);
   if (t.token || t.startedAt) fail(409, `${t.name} 已經用自己的學號登入了，不能再把別人的答卷指定過去。`);
   const { token, waitingToken, startedAt, submittedAt, answers, locked, lockedAt, lastOfflineAt } = u;
+  const watch = Object.fromEntries(Object.keys(watchDefaults()).map(k => [k, u[k]]));
   // 題目順序跟著原本的登入走，避免作答到一半題目換位置
-  Object.assign(t, { token, waitingToken, startedAt, submittedAt, answers, locked, lockedAt, lastOfflineAt, seed: u.seed ?? u.key });
+  Object.assign(t, { token, waitingToken, startedAt, submittedAt, answers, locked, lockedAt, lastOfflineAt, ...watch, seed: u.seed ?? u.key });
+  log(t, now, 'assign');
   delete state.takers[key];
 }
 
@@ -308,6 +364,8 @@ export function statusOf(t) {
   if (t.token) return '作答中';
   return '未登入';
 }
+
+const answeredOf = t => Object.values(t.answers).filter(v => v !== '').length;
 
 export function teacherView(state, now) {
   const { assignment, extraMinutes, students } = state.pack;
@@ -326,12 +384,41 @@ export function teacherView(state, now) {
       name: t.name,
       unmatched: !t.studentId,
       status: statusOf(t),
-      answered: Object.values(t.answers).filter(v => v !== '').length,
+      answered: answeredOf(t),
       extraMinutes: (t.studentId && extraMinutes?.[t.studentId]) || 0,
       deadline: deadlineMs(state.pack, t.studentId, t.startedAt),
     })),
     walkIns: Object.values(state.takers).filter(t => !t.studentId).map(({ key, studentNumber, name }) => ({ key, studentNumber, name })),
     roster: students.map(({ id, studentNumber, name }) => ({ id, studentNumber, name })),
+  };
+}
+
+// 即時監控：每位學生的狀態、題目順序、目前的答案和紀錄（新的在前面），依學號排好
+export function monitorView(state, now) {
+  const { questions } = state.pack;
+  return {
+    now,
+    status: state.status,
+    questions: Object.fromEntries(questions.map(q => [q.id, { prompt: q.prompt, options: q.options, essay: isEssay(q) }])),
+    takers: Object.values(state.takers).map(t => ({
+      key: t.key,
+      studentNumber: t.studentNumber,
+      name: t.name,
+      unmatched: !t.studentId,
+      status: statusOf(t),
+      answered: answeredOf(t),
+      deadline: deadlineMs(state.pack, t.studentId, t.startedAt),
+      startedAt: t.startedAt,
+      submittedAt: t.submittedAt,
+      order: orderOf(state, t).map(q => q.id),
+      answers: t.answers,
+      current: t.current,
+      focused: t.focused,
+      leftCount: t.leftCount,
+      pasteCount: t.pasteCount,
+      lastActiveAt: t.lastActiveAt,
+      events: [...t.events].reverse(),
+    })).sort((a, b) => String(a.studentNumber).localeCompare(String(b.studentNumber), 'en', { numeric: true }) || a.key.localeCompare(b.key)),
   };
 }
 

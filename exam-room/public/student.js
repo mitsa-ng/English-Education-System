@@ -15,6 +15,9 @@ let submitting = false;
 let autoTried = false;
 let saveTimer = null;
 let saving = Promise.resolve();
+let away = false;
+let confirming = false;
+let currentQ = null;
 const mirrorKey = () => 'examAnswers:' + token;
 
 async function api(path, body = {}) {
@@ -111,8 +114,32 @@ async function begin() {
     setInterval(() => { if (serverLocked) pollUnlock(); }, 3000);
     addEventListener('online', check);
     addEventListener('offline', check);
+    addEventListener('blur', () => { if (!confirming) setAway(true); });
+    addEventListener('focus', () => setAway(false));
+    document.addEventListener('visibilitychange', () => setAway(document.hidden));
   }
+  // 重新整理後先回報一次現在的狀態；伺服器會去掉重複的
+  away = document.hidden || !document.hasFocus();
+  activity(away ? 'blur' : 'focus');
   tick();
+}
+
+// 回報給老師的即時監控。送不到就算了，不影響作答
+function activity(type, extra) {
+  if (!paper || paper.submittedAt || submitting) return;
+  api('/api/activity', { type, ...extra }).catch(() => {});
+}
+
+function setAway(v) {
+  if (v === away) return; // 視窗失焦和切換分頁常常一起發生，只算一次
+  away = v;
+  activity(v ? 'blur' : 'focus');
+}
+
+function enter(questionId) {
+  if (!questionId || questionId === currentQ) return;
+  currentQ = questionId;
+  activity('question', { questionId });
 }
 
 function render() {
@@ -154,10 +181,12 @@ function render() {
     form.append(box);
   });
   form.oninput = ev => {
+    enter(ev.target.name); // Safari 點選項不會觸發 focusin
     answers[ev.target.name] = ev.target.value;
     localStorage.setItem(mirrorKey(), JSON.stringify(answers));
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(save, 800);
+    if (ev.target.type === 'radio') save(); // 選擇題馬上存，老師那邊才看得到
+    else saveTimer = setTimeout(save, 800);
   };
   if (Object.keys(mirror).some(k => mirror[k] !== paper.answers[k])) save(); // 上次還沒存到的補存
 }
@@ -213,11 +242,16 @@ function tick() {
   if (left <= 0 && !autoTried) { autoTried = true; submit(true); }
 }
 
+$('questions').addEventListener('focusin', ev => enter(ev.target.name));
+$('questions').addEventListener('paste', ev => activity('paste', { questionId: ev.target.name, chars: ev.clipboardData?.getData('text').length ?? 0 }));
 $('submitBtn').addEventListener('click', () => submit(false));
 
 async function submit(auto) {
   if (submitting) return;
-  if (!auto && !confirm('確定要交卷嗎？交卷後就不能再改。')) return;
+  confirming = true; // 確認視窗會讓頁面失焦，不算離開畫面
+  const ok = auto || confirm('確定要交卷嗎？交卷後就不能再改。');
+  confirming = false;
+  if (!ok) return;
   submitting = true;
   setLocked(locked);
   try {

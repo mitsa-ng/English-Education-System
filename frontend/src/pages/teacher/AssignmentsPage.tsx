@@ -482,9 +482,12 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
   // 考場程式跟這個站同一版，從該版的 GitHub Release 下載；沒設版本（0.1.0 是預設值）就到發行頁自己選
   const handleDownloadExamRoom = async () => {
     const version = (await discoveryApi.getDiscoveryInfo().catch(() => null))?.softwareVersion;
+    // 照老師的電腦給桌面版；其他系統給要自己裝 Node 的 zip
+    const ua = navigator.userAgent;
+    const asset = /Windows/.test(ua) ? 'exam-room-windows-setup.exe' : /Macintosh/.test(ua) ? 'exam-room-mac.dmg' : 'exam-room.zip';
     window.location.href =
       version && version !== '0.1.0'
-        ? `${RELEASES_URL}/download/v${version}/exam-room.zip`
+        ? `${RELEASES_URL}/download/v${version}/${asset}`
         : RELEASES_URL;
   };
 

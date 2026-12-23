@@ -27,7 +27,10 @@ mac() { # arm64 或 x64，解出 bin/node
 
 out=src-tauri/binaries/node-$target
 case $target in
-  universal-apple-darwin) mac arm64; mac x64; lipo -create "$tmp/arm64/node" "$tmp/x64/node" -output "$out" ;;
+  # universal 建置會先各別編兩種晶片，所以兩種晶片的 node 也要各放一份
+  universal-apple-darwin) mac arm64; mac x64; lipo -create "$tmp/arm64/node" "$tmp/x64/node" -output "$out"
+    cp "$tmp/arm64/node" src-tauri/binaries/node-aarch64-apple-darwin
+    cp "$tmp/x64/node" src-tauri/binaries/node-x86_64-apple-darwin ;;
   aarch64-apple-darwin) mac arm64; cp "$tmp/arm64/node" "$out" ;;
   x86_64-apple-darwin) mac x64; cp "$tmp/x64/node" "$out" ;;
   x86_64-pc-windows-msvc)

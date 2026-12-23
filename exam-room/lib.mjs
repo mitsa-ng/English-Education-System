@@ -138,14 +138,23 @@ const blankTaker = (key, studentId, studentNumber, name) => ({
 });
 
 export function newState(pack) {
-  return resumeState({ status: 'idle', roomCode: null, takers: {}, pending: {}, nextId: 1 }, pack);
+  return resumeState({ status: 'idle', roomCode: null, takers: {}, nextId: 1 }, pack);
 }
 
 // 重新載入同一份考試的考場包：保留作答紀錄，名單有新增的學生就補上
 export function resumeState(state, pack) {
   state.pack = pack;
   for (const s of pack.students) state.takers['s:' + s.id] ??= blankTaker('s:' + s.id, s.id, s.studentNumber, s.name);
+  // 舊版存檔裡還在「待確認」的登入，改成名單外直接作答
+  for (const p of Object.values(state.pending ?? {})) addWalkIn(state, p.token, p.studentNumber, p.name, Date.parse(p.at));
+  delete state.pending;
   return state;
+}
+
+// 名單上找不到的登入：先讓學生作答，老師之後再用「指定為…」對到名單上的人
+function addWalkIn(state, token, studentNumber, name, now) {
+  const key = 'u:' + state.nextId++;
+  state.takers[key] = { ...blankTaker(key, null, studentNumber, name), token, lastOfflineAt: now };
 }
 
 export function startExam(state, roomCode) {
@@ -165,15 +174,13 @@ function byToken(state, token) {
     if (t.token === token) return { taker: t };
     if (t.waitingToken === token) return { waiting: t };
   }
-  const p = Object.values(state.pending).find(p => p.token === token);
-  return p ? { pending: p } : {};
+  return {};
 }
 
 function activeTaker(state, token) {
   const r = byToken(state, token);
   if (r.taker) return r.taker;
   if (r.waiting) fail(409, '等老師放行換座位。');
-  if (r.pending) fail(409, '等老師確認身分。');
   fail(401, '這個登入已經失效，請重新登入。');
 }
 
@@ -186,9 +193,8 @@ export function login(state, { roomCode, studentNumber, name, netStatus } = {}, 
   if (!num || !nm) fail(400, '請填學號和姓名。');
   const s = matchRoster(state.pack.students, num, nm);
   if (!s) {
-    const id = 'p' + state.nextId++;
-    state.pending[id] = { id, token, studentNumber: num, name: nm, at: iso(now) };
-    return { token, state: 'pending' };
+    addWalkIn(state, token, num, nm, now);
+    return { token, state: 'active' };
   }
   const t = state.takers['s:' + s.id];
   if (t.token) { t.waitingToken = token; return { token, state: 'waiting' }; }
@@ -200,7 +206,6 @@ export function login(state, { roomCode, studentNumber, name, netStatus } = {}, 
 export function me(state, token) {
   const r = byToken(state, token);
   if (r.waiting) return { state: 'waiting' };
-  if (r.pending) return { state: 'pending' };
   const t = activeTaker(state, token);
   return { state: 'active', name: t.name, locked: t.locked, startedAt: t.startedAt, submittedAt: t.submittedAt, title: state.pack.assignment.title };
 }
@@ -216,7 +221,7 @@ function paperFor(state, t) {
   return {
     title: assignment.title,
     description: assignment.description ?? null,
-    questions: orderFor(state.pack.questions, t.studentId ?? t.key, assignment.shuffleQuestions)
+    questions: orderFor(state.pack.questions, t.seed ?? t.studentId ?? t.key, assignment.shuffleQuestions)
       .map(q => ({ id: q.id, prompt: q.prompt, passage: q.passage, options: q.options, points: q.points, essay: isEssay(q) })),
     answers: t.answers,
     deadline: deadlineMs(state.pack, t.studentId, t.startedAt),
@@ -273,7 +278,6 @@ export function submit(state, token, body, now) {
 // ---------- 老師的操作 ----------
 
 const takerOf = (state, key) => state.takers[key] ?? fail(404, '找不到這位學生。');
-const pendingOf = (state, id) => state.pending[id] ?? fail(404, '這筆待確認已經處理過了。');
 
 // 先處理換座位，再處理鎖定；鎖定要等那台電腦之後回報過「連不上外網」才放得開
 export function release(state, key, now) {
@@ -285,21 +289,16 @@ export function release(state, key, now) {
   t.lockedAt = null;
 }
 
-// 老師當面確認過身分，舊的登入直接失效
-export function assign(state, pendingId, studentId) {
-  const p = pendingOf(state, pendingId);
+// 老師認出名單外的學生是誰：把答案和作答時間移到那位學生名下，學生那台電腦照常繼續寫
+export function assign(state, key, studentId) {
+  const u = takerOf(state, key);
+  if (u.studentId) fail(409, '這位學生已經在名單上了。');
   const t = takerOf(state, 's:' + studentId);
-  t.token = p.token;
-  t.waitingToken = null;
-  t.lastOfflineAt = Date.parse(p.at);
-  delete state.pending[pendingId];
-}
-
-export function markUnmatched(state, pendingId) {
-  const p = pendingOf(state, pendingId);
-  const key = 'u:' + pendingId;
-  state.takers[key] = { ...blankTaker(key, null, p.studentNumber, p.name), token: p.token, lastOfflineAt: Date.parse(p.at) };
-  delete state.pending[pendingId];
+  if (t.token || t.startedAt) fail(409, `${t.name} 已經用自己的學號登入了，不能再把別人的答卷指定過去。`);
+  const { token, waitingToken, startedAt, submittedAt, answers, locked, lockedAt, lastOfflineAt } = u;
+  // 題目順序跟著原本的登入走，避免作答到一半題目換位置
+  Object.assign(t, { token, waitingToken, startedAt, submittedAt, answers, locked, lockedAt, lastOfflineAt, seed: u.seed ?? u.key });
+  delete state.takers[key];
 }
 
 export function statusOf(t) {
@@ -331,7 +330,7 @@ export function teacherView(state, now) {
       extraMinutes: (t.studentId && extraMinutes?.[t.studentId]) || 0,
       deadline: deadlineMs(state.pack, t.studentId, t.startedAt),
     })),
-    pending: Object.values(state.pending).map(({ id, studentNumber, name, at }) => ({ id, studentNumber, name, at })),
+    walkIns: Object.values(state.takers).filter(t => !t.studentId).map(({ key, studentNumber, name }) => ({ key, studentNumber, name })),
     roster: students.map(({ id, studentNumber, name }) => ({ id, studentNumber, name })),
   };
 }

@@ -47,7 +47,6 @@ async function boot() {
     if (e.status === 401) { localStorage.removeItem('examToken'); token = null; say(e.message); return show('login'); }
     return waitFor(e.message + ' 3 秒後再試。');
   }
-  if (m.state === 'pending') return waitFor('名單上找不到你，老師正在確認身分，請稍候。');
   if (m.state === 'waiting') return waitFor('你已經在別台電腦登入過。請舉手，等老師放行換座位。');
   if (m.submittedAt) return show('done');
   if (m.startedAt) return begin(); // 重新整理後直接回到考卷

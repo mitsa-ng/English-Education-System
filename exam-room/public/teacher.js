@@ -51,20 +51,19 @@ async function refresh() {
     return tr;
   }));
 
-  // 待確認的列只在有變動時重畫，免得老師正在選名字時被洗掉
-  const sig = JSON.stringify(view.pending.map(p => p.id));
-  $('pendingBox').hidden = !view.pending.length;
+  // 名單外的列只在有變動時重畫，免得老師正在選名字時被洗掉
+  const sig = JSON.stringify(view.walkIns.map(w => w.key));
+  $('pendingBox').hidden = !view.walkIns.length;
   if (sig === pendingSig) return;
   pendingSig = sig;
-  $('pending').replaceChildren(...view.pending.map(p => {
+  $('pending').replaceChildren(...view.walkIns.map(w => {
     const select = document.createElement('select');
-    select.setAttribute('aria-label', `${p.name} 是名單上的誰`);
+    select.setAttribute('aria-label', `${w.name} 是名單上的誰`);
     select.append(new Option('選一位學生…', ''), ...view.roster.map(r => new Option(`${r.studentNumber} ${r.name}`, r.id)));
     const tr = document.createElement('tr');
-    tr.append(cell(p.studentNumber), cell(p.name), cell(
+    tr.append(cell(w.studentNumber), cell(w.name), cell(
       select,
-      button('指定為…', () => select.value ? act('/api/teacher/assign', { pendingId: p.id, studentId: select.value }) : say('請先選一位學生。')),
-      button('列為名單外', () => act('/api/teacher/unmatched', { pendingId: p.id })),
+      button('指定為…', () => select.value ? act('/api/teacher/assign', { key: w.key, studentId: select.value }) : say('請先選一位學生。')),
     ));
     return tr;
   }));

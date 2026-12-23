@@ -143,7 +143,6 @@ test('匯出答卷的格式和約定完全一樣', () => {
   L.saveAnswers(s, 'tok-a', { answers: { q1: 'B', q3: 'I read.' }, netStatus: 'offline' }, T0 + 1000);
   L.submit(s, 'tok-a', { answers: {}, netStatus: 'offline' }, T0 + 2000);
   L.login(s, { roomCode: '1234', studentNumber: '99999', name: '陳轉學', netStatus: 'offline' }, 'tok-u', T0);
-  L.markUnmatched(s, Object.keys(s.pending)[0]);
   L.startTaking(s, 'tok-u', 'offline', T0 + 3000);
   L.saveAnswers(s, 'tok-u', { answers: { q2: 'A' }, netStatus: 'offline' }, T0 + 4000);
 
@@ -155,4 +154,31 @@ test('匯出答卷的格式和約定完全一樣', () => {
     submissions: [{ studentId: 'stu-1', answers: { q1: 'B', q3: 'I read.' }, startedAt: new Date(T0).toISOString(), submittedAt: new Date(T0 + 2000).toISOString() }],
     unmatched: [{ studentNumber: '99999', name: '陳轉學', answers: { q2: 'A' } }],
   });
+});
+
+test('名單外的學生先作答，老師指定後答案移到名單上那位學生', () => {
+  const s = started();
+  assert.equal(L.login(s, { roomCode: '1234', studentNumber: '1102', name: '李美鈴', netStatus: 'offline' }, 'tok-w', T0).state, 'active');
+  L.startTaking(s, 'tok-w', 'offline', T0 + 1000);
+  L.saveAnswers(s, 'tok-w', { answers: { q1: 'A' }, netStatus: 'offline' }, T0 + 2000);
+  const [walkIn] = L.teacherView(s, T0).walkIns;
+  assert.equal(walkIn.name, '李美鈴');
+
+  // 已經用自己學號登入的人不能再被指定
+  assert.throws(() => L.assign(s, walkIn.key, 'stu-1'), e => e.status === 409);
+
+  L.assign(s, walkIn.key, 'stu-2');
+  assert.equal(L.teacherView(s, T0).walkIns.length, 0);
+  L.saveAnswers(s, 'tok-w', { answers: { q2: 'B' }, netStatus: 'offline' }, T0 + 3000); // 那台電腦照常繼續寫
+  const exp = L.buildExport(s, T0 + 9000);
+  assert.deepEqual(exp.submissions.find(x => x.studentId === 'stu-2').answers, { q1: 'A', q2: 'B' });
+  assert.deepEqual(exp.unmatched, []);
+});
+
+test('舊版存檔裡的待確認登入，重新載入後變成名單外可以作答', () => {
+  const s = started();
+  s.pending = { p9: { id: 'p9', token: 'tok-old', studentNumber: '777', name: '王舊', at: new Date(T0).toISOString() } };
+  L.resumeState(s, s.pack);
+  assert.equal(s.pending, undefined);
+  assert.equal(L.me(s, 'tok-old').state, 'active');
 });

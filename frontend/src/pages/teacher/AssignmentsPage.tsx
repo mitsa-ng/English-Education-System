@@ -14,7 +14,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { assignmentsApi, classesApi, filesApi, submissionsApi } from '@/api';
+import { assignmentsApi, classesApi, discoveryApi, filesApi, submissionsApi } from '@/api';
 import { isMediaFile } from '@/components/common/MediaAttachment';
 import { ExamGuide } from '@/components/common/WelcomeGuide';
 import { CopyAssignmentModal } from '@/components/teacher/CopyAssignmentModal';
@@ -91,6 +91,8 @@ const groupNumbers = (assignment: AssignmentSummary): Record<string, number> =>
       g.studentIds.map((id) => [id, Number(/\d+/.exec(g.name)?.[0] ?? 1)] as const),
     ),
   );
+
+const RELEASES_URL = 'https://github.com/mitsa-ng/English-Education-System/releases';
 
 /** 作業管理；examOnly 為「大型考試」頁，只列考試、只建立考試。 */
 export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
@@ -475,6 +477,15 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
       setIsReturning(false);
       await loadSubmissions();
     }
+  };
+
+  // 考場程式跟這個站同一版，從該版的 GitHub Release 下載；沒設版本（0.1.0 是預設值）就到發行頁自己選
+  const handleDownloadExamRoom = async () => {
+    const version = (await discoveryApi.getDiscoveryInfo().catch(() => null))?.softwareVersion;
+    window.location.href =
+      version && version !== '0.1.0'
+        ? `${RELEASES_URL}/download/v${version}/exam-room.zip`
+        : RELEASES_URL;
   };
 
   const handleDownloadExamPack = async () => {
@@ -903,6 +914,9 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
                         <>
                           <Button variant="outline" size="sm" disabled={!isRosterReady} onClick={() => setTool('extra')}>
                             個別延長時間
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={() => void handleDownloadExamRoom()}>
+                            下載考場程式
                           </Button>
                           <Button variant="outline" size="sm" onClick={() => void handleDownloadExamPack()}>
                             下載考場包

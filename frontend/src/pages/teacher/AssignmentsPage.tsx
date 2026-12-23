@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { assignmentsApi, classesApi, filesApi, submissionsApi } from '@/api';
 import { isMediaFile } from '@/components/common/MediaAttachment';
+import { ExamGuide } from '@/components/common/WelcomeGuide';
 import { CopyAssignmentModal } from '@/components/teacher/CopyAssignmentModal';
 import { QuestionImport } from '@/components/teacher/QuestionImport';
 import { RosterNumbersModal } from '@/components/teacher/RosterNumbersModal';
@@ -619,14 +620,17 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          disabled={!selectedClassId}
-          onClick={openCreateModal}
-          leftIcon={<Plus className="w-4 h-4" aria-hidden="true" />}
-        >
-          新增{noun}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {examOnly && <ExamGuide />}
+          <Button
+            variant="primary"
+            disabled={!selectedClassId}
+            onClick={openCreateModal}
+            leftIcon={<Plus className="w-4 h-4" aria-hidden="true" />}
+          >
+            新增{noun}
+          </Button>
+        </div>
       </div>
 
       {/* Class Selector & Filter Bar */}

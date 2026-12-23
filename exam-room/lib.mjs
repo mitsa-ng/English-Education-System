@@ -123,7 +123,7 @@ export function cleanAnswers(pack, answers) {
     const v = answers?.[q.id];
     if (typeof v !== 'string') continue;
     if (q.options?.length) { if (letters(q).includes(v)) out[q.id] = v; }
-    else out[q.id] = v.slice(0, 20000);
+    else out[q.id] = v.slice(0, 2000); // 和雲端匯入的上限一致，避免匯入時被截斷
   }
   return out;
 }

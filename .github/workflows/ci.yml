@@ -102,6 +102,20 @@ jobs:
       - name: Build
         run: npm run build
 
+  exam-room:
+    name: 考場程式（node:test）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: exam-room
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Tests
+        run: node --test
+
   docs:
     name: Docs（OpenAPI lint）
     runs-on: ubuntu-latest

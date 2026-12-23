@@ -139,7 +139,7 @@ function render() {
         box.append(label);
       });
     } else {
-      const area = Object.assign(document.createElement('textarea'), { name: q.id, rows: 6, value: answers[q.id] ?? '' });
+      const area = Object.assign(document.createElement('textarea'), { name: q.id, rows: 6, maxLength: 2000, value: answers[q.id] ?? '' });
       area.setAttribute('aria-label', `第 ${i + 1} 題的答案`);
       box.append(area);
     }

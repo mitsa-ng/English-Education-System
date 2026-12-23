@@ -277,3 +277,22 @@ test('老師的操作也記在紀錄裡；指定後名單外的紀錄跟著移�
   assert.equal(t.leftCount, 1);
   assert.deepEqual(t.events.map(e => e.type), ['login', 'start', 'blur', 'assign']);
 });
+
+test('座位：一分鐘沒回報就不算，依位址排序，登入後顯示是誰', () => {
+  const seats = new Map();
+  L.seatPing(seats, { deviceId: 'dev-10-aaaa' }, '::ffff:192.168.1.10', T0);
+  L.seatPing(seats, { deviceId: 'dev-9-aaaaa' }, '192.168.1.9', T0);
+  L.seatPing(seats, { deviceId: 'dev-old-aaa' }, '192.168.1.50', T0 - L.SEAT_TTL_MS - 1);
+  assert.throws(() => L.seatPing(seats, { deviceId: 'x' }, '192.168.1.2', T0), e => e.status === 400);
+
+  assert.deepEqual(L.seatsView(seats, null, T0), {
+    count: 2, loggedIn: 0,
+    seats: [{ ip: '192.168.1.9', who: null }, { ip: '192.168.1.10', who: null }],
+  });
+
+  const s = started();
+  L.seatPing(seats, { deviceId: 'dev-9-aaaaa', token: 'tok-a' }, '192.168.1.9', T0);
+  const v = L.seatsView(seats, s, T0);
+  assert.equal(v.loggedIn, 1);
+  assert.equal(v.seats[0].who, '11001 王小明');
+});

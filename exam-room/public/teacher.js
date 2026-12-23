@@ -107,6 +107,19 @@ $('testBtn').addEventListener('click', async () => {
 refresh();
 setInterval(refresh, 3000);
 
+async function refreshSeats() {
+  let v;
+  try { v = await api('/api/teacher/seats'); } catch { return; }
+  $('seatCount').textContent = `${v.count} 台（已登入 ${v.loggedIn} 台）`;
+  $('seats').replaceChildren(...v.seats.map(s => {
+    const tr = document.createElement('tr');
+    tr.append(cell(s.ip), cell(s.who ?? '已打開，還沒登入'));
+    return tr;
+  }));
+}
+refreshSeats();
+setInterval(refreshSeats, 3000);
+
 // ---------- 即時監控 ----------
 
 const cards = new Map(); // key → 卡片按鈕。卡片只建一次，之後只換內容，老師的位置和焦點才不會跑掉

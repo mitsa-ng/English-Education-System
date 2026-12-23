@@ -30,6 +30,13 @@
       <p id="examStatus"></p>
     </section>
 
+    <section class="card">
+      <h2>座位</h2>
+      <p>考前請學生先打開上面的網址，不用登入。打開一台就算一台，關掉頁面或斷線一分鐘後就不算。</p>
+      <p id="seatCount" class="code" aria-live="polite">0 台</p>
+      <table><thead><tr><th>電腦位址</th><th>目前</th></tr></thead><tbody id="seats"></tbody></table>
+    </section>
+
     <section class="card" id="pendingBox" hidden>
       <h2>名單外（已經在作答，認出是誰再指定，答卷才會匯入雲端）</h2>
       <table><thead><tr><th>學號</th><th>姓名</th><th>處理</th></tr></thead><tbody id="pending"></tbody></table>

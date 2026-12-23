@@ -18,6 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATA_DIR || path.join(here, 'data');
 const port = Number(process.env.PORT) || 8080;
 let state = null;
+const seats = new Map(); // 只放記憶體：重開考場後學生頁一分鐘內會再回報
 
 // ---------- 存檔：每次改動都寫一次，先寫暫存檔再改名，當機也不會留下寫一半的檔案 ----------
 
@@ -69,8 +70,10 @@ const routes = {
   'POST /api/teacher/end': () => L.endExam(need()),
   'POST /api/teacher/release': b => L.release(need(), b.key, Date.now()),
   'POST /api/teacher/assign': b => L.assign(need(), b.key, b.studentId, Date.now()),
+  'GET /api/teacher/seats': () => L.seatsView(seats, state, Date.now()),
   'GET /api/teacher/monitor': () => L.monitorView(need(), Date.now()),
   'GET /api/teacher/export': () => L.buildExport(need(), Date.now()),
+  'POST /api/seat': (b, req) => L.seatPing(seats, b, req.socket.remoteAddress, Date.now()),
   'POST /api/login': b => L.login(need(), b, newToken(), Date.now()),
   'POST /api/me': b => L.me(need(), b.token),
   'POST /api/start': b => L.startTaking(need(), b.token, b.netStatus, Date.now()),
@@ -134,8 +137,8 @@ const server = http.createServer(async (req, res) => {
     const body = req.method === 'POST' ? await readJson(req) : {};
     // 規則擋下的請求也可能改了狀態（例如鎖定），所以成功失敗都先存檔再回應
     let out, err;
-    try { out = route(body ?? {}); } catch (e) { err = e; }
-    if (req.method === 'POST') persist();
+    try { out = route(body ?? {}, req); } catch (e) { err = e; }
+    if (req.method === 'POST' && url.pathname !== '/api/seat') persist(); // 座位回報很頻繁，又不用留
     if (err) throw err;
     send(res, 200, out);
   } catch (e) {

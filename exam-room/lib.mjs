@@ -435,3 +435,28 @@ export function buildExport(state, now) {
       .map(t => ({ studentNumber: t.studentNumber, name: t.name, answers: t.answers })),
   };
 }
+
+// ---------- 座位：打開了學生頁的電腦（不用登入），讓老師考前先點人數 ----------
+
+export const SEAT_TTL_MS = 60_000;
+const MAX_SEATS = 1000;
+const plainIp = addr => String(addr ?? '').replace(/^::ffff:/, '');
+const ipKey = ip => ip.split('.').map(n => n.padStart(3, '0')).join('.');
+
+// 每台電腦用存在自己瀏覽器裡的代號回報，同一台重新整理不會多算
+export function seatPing(seats, { deviceId, token } = {}, addr, now) {
+  if (typeof deviceId !== 'string' || !/^[\w-]{8,64}$/.test(deviceId)) fail(400, '裝置代號不對。');
+  if (!seats.has(deviceId) && seats.size >= MAX_SEATS) fail(429, '連上考場的裝置太多了。');
+  seats.set(deviceId, { ip: plainIp(addr), token: typeof token === 'string' ? token : null, lastSeen: now });
+  return { ok: true };
+}
+
+// 超過一分鐘沒回報的電腦（關掉頁面、斷線）就不算
+export function seatsView(seats, state, now) {
+  for (const [id, s] of seats) if (now - s.lastSeen > SEAT_TTL_MS) seats.delete(id);
+  const byToken = new Map(Object.values(state?.takers ?? {}).filter(t => t.token).map(t => [t.token, t]));
+  const list = [...seats.values()]
+    .map(s => { const t = s.token && byToken.get(s.token); return { ip: s.ip, who: t ? `${t.studentNumber} ${t.name}` : null }; })
+    .sort((a, b) => ipKey(a.ip).localeCompare(ipKey(b.ip)));
+  return { count: list.length, loggedIn: list.filter(s => s.who).length, seats: list };
+}

@@ -20,6 +20,13 @@ let confirming = false;
 let currentQ = null;
 const mirrorKey = () => 'examAnswers:' + token;
 
+// 座位回報：一打開頁面就算一台，登入前也算。http 頁面沒有 crypto.randomUUID，所以自己產生代號
+const deviceId = localStorage.getItem('examDevice') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+localStorage.setItem('examDevice', deviceId);
+const seatPing = () => fetch('/api/seat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId, token }) }).catch(() => {});
+seatPing();
+setInterval(seatPing, 15000);
+
 async function api(path, body = {}) {
   let r;
   try {

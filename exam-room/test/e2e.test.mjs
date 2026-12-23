@@ -44,6 +44,16 @@ test('考場完整流程', async () => {
   base = `http://127.0.0.1:${port}`;
   let child = await start(port);
   try {
+    // 座位：還沒載入考場包也能點人數，同一台重複回報只算一台
+    assert.equal((await post('/api/seat', { deviceId: 'bad' })).status, 400);
+    assert.equal((await post('/api/seat', { deviceId: 'device-aaaa' })).status, 200);
+    assert.equal((await post('/api/seat', { deviceId: 'device-aaaa' })).status, 200);
+    assert.equal((await post('/api/seat', { deviceId: 'device-bbbb' })).status, 200);
+    const seats = (await get('/api/teacher/seats')).body;
+    assert.equal(seats.count, 2);
+    assert.deepEqual(seats.seats.map(x => x.ip), ['127.0.0.1', '127.0.0.1']);
+    assert.equal(await getWithHost('/api/teacher/seats', 'evil.example:80'), 403);
+
     // 老師：載入考場包、開始考試、讀考場代碼
     assert.equal((await post('/api/teacher/load', { pack: { ...pack, version: 2 } })).status, 400);
     assert.equal((await post('/api/teacher/load', { pack })).status, 200);
@@ -57,6 +67,8 @@ test('考場完整流程', async () => {
     assert.equal((await post('/api/login', { ...login, netStatus: 'online' })).status, 403);
     const a = (await post('/api/login', login)).body;
     assert.equal(a.state, 'active');
+    await post('/api/seat', { deviceId: 'device-aaaa', token: a.token });
+    assert.deepEqual((await get('/api/teacher/seats')).body.seats.map(x => x.who).sort(), ['11001 王小明', null]);
 
     const paper = (await post('/api/start', { token: a.token, netStatus: 'offline' })).body;
     assert.equal(paper.questions.length, 4);

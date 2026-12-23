@@ -10,6 +10,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { ASSIGNMENT_TYPE_LABELS } from '@/utils/questions';
 import { isMediaFile, MediaAttachment } from '@/components/common/MediaAttachment';
+import { ExamGuide } from '@/components/common/WelcomeGuide';
 import { ExamPaper, ExamStart } from '@/components/student/ExamRunner';
 import { QuestionFields } from '@/components/student/QuestionFields';
 import {
@@ -465,6 +466,8 @@ export function StudentAssignmentsPage({ examOnly = false }: { examOnly?: boolea
                 : '輸入邀請碼加入新班級，線上撰寫英語作文或上傳附件檔案。截止前可隨時重新提交更新版本。'}
             </p>
           </div>
+
+          {examOnly && <ExamGuide />}
 
           {/* Join Class via Invite Code */}
           {!examOnly && (

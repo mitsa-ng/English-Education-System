@@ -108,4 +108,5 @@ jobs:
         run: |
           mv deploy english-class
           zip -r english-class.zip english-class
-          gh release create "$GITHUB_REF_NAME" english-class.zip --generate-notes --prerelease=${{ contains(github.ref_name, '-') }} || gh release upload "$GITHUB_REF_NAME" english-class.zip
+          zip -r exam-room.zip exam-room -x 'exam-room/test/*' 'exam-room/data/*'
+          gh release create "$GITHUB_REF_NAME" english-class.zip exam-room.zip --generate-notes --prerelease=${{ contains(github.ref_name, '-') }} || gh release upload "$GITHUB_REF_NAME" english-class.zip exam-room.zip

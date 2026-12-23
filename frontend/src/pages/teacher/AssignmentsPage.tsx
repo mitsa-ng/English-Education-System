@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -35,6 +35,7 @@ import {
   useToast,
 } from '@/components/common';
 import {
+  downloadBlob,
   formatDateTime,
   fromDateTimeLocalValue,
   getErrorMessage,
@@ -149,6 +150,8 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
   // 選取中作業的其他操作
   const [tool, setTool] = useState<'groups' | 'extra' | 'copy' | 'return' | null>(null);
   const [isReturning, setIsReturning] = useState<boolean>(false);
+  const [isImportingAnswers, setIsImportingAnswers] = useState<boolean>(false);
+  const answersInputRef = useRef<HTMLInputElement>(null);
 
   const selectedAssignment =
     assignments.find((a) => a.id === selectedAssignmentId) ?? null;
@@ -467,6 +470,44 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
     } finally {
       setIsReturning(false);
       await loadSubmissions();
+    }
+  };
+
+  const handleDownloadExamPack = async () => {
+    if (!selectedAssignment) return;
+    try {
+      const pack = await assignmentsApi.getExamPack(selectedAssignment.id);
+      downloadBlob(
+        new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }),
+        `${selectedAssignment.title}-考場包.json`,
+      );
+    } catch (err) {
+      toast.error(getErrorMessage(err, '無法下載考場包，請稍後再試。'));
+    }
+  };
+
+  const handleImportExamAnswers = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // 同一個檔案改過後可以再選一次
+    if (!file || !selectedAssignment) return;
+    setIsImportingAnswers(true);
+    try {
+      let answers: unknown;
+      try {
+        answers = JSON.parse(await file.text());
+      } catch {
+        toast.error('這個檔案不是考場答卷，請選考場程式匯出的 .json 檔。');
+        return;
+      }
+      const { imported, skipped } = await assignmentsApi.importExamAnswers(selectedAssignment.id, answers);
+      const nameOf = new Map(submissions.map((row) => [row.studentId, row.name]));
+      const skippedText = skipped.map((s) => `${nameOf.get(s.studentId) ?? s.studentId}（${s.reason}）`).join('、');
+      toast.success(`已匯入 ${imported} 份${skipped.length ? `；略過 ${skipped.length} 份：${skippedText}` : ''}`);
+      await loadSubmissions();
+    } catch (err) {
+      toast.error(getErrorMessage(err, '匯入考場答卷失敗，請稍後再試。'));
+    } finally {
+      setIsImportingAnswers(false);
     }
   };
 
@@ -852,9 +893,31 @@ export function AssignmentsPage({ examOnly = false }: { examOnly?: boolean }) {
 
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       {selectedAssignment.type === 'EXAM' ? (
-                        <Button variant="outline" size="sm" disabled={!isRosterReady} onClick={() => setTool('extra')}>
-                          個別延長時間
-                        </Button>
+                        <>
+                          <Button variant="outline" size="sm" disabled={!isRosterReady} onClick={() => setTool('extra')}>
+                            個別延長時間
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={() => void handleDownloadExamPack()}>
+                            下載考場包
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={!isRosterReady || isImportingAnswers}
+                            onClick={() => answersInputRef.current?.click()}
+                          >
+                            {isImportingAnswers ? '匯入中…' : '匯入考場答卷'}
+                          </Button>
+                          <input
+                            ref={answersInputRef}
+                            type="file"
+                            accept=".json,application/json"
+                            onChange={(e) => void handleImportExamAnswers(e)}
+                            className="hidden"
+                            aria-hidden="true"
+                            tabIndex={-1}
+                          />
+                        </>
                       ) : (
                         <Button variant="outline" size="sm" disabled={!isRosterReady} onClick={() => setTool('groups')}>
                           {selectedAssignment.groups?.length

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>考場（老師）</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="wide">
+  <main>
+    <h1 id="title">考場：還沒載入考場包</h1>
+    <p id="msg" class="msg" role="alert" hidden></p>
+
+    <section class="card">
+      <label>載入考場包（從雲端網站下載的檔案）<input id="packFile" type="file" accept=".json,application/json"></label>
+      <div class="buttons">
+        <button id="testBtn" type="button">測試這台電腦</button>
+        <button id="startBtn" type="button" disabled>開始考試</button>
+        <button id="endBtn" type="button" disabled>結束考試</button>
+        <button id="exportBtn" type="button" disabled>匯出答卷</button>
+      </div>
+      <p id="testResult" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <p>學生在瀏覽器打開下面的網址：</p>
+      <ul id="urls" class="urls"></ul>
+      <p>考場代碼</p>
+      <p id="roomCode" class="code">－</p>
+      <p id="examStatus"></p>
+    </section>
+
+    <section class="card" id="pendingBox" hidden>
+      <h2>待確認（名單上找不到的登入）</h2>
+      <table><thead><tr><th>學號</th><th>姓名</th><th>處理</th></tr></thead><tbody id="pending"></tbody></table>
+    </section>
+
+    <section class="card">
+      <h2>學生</h2>
+      <table><thead><tr><th>學號</th><th>姓名</th><th>狀態</th><th>已答</th><th>延長</th><th></th></tr></thead><tbody id="students"></tbody></table>
+    </section>
+  </main>
+  <script src="/probe.js"></script>
+  <script src="/teacher.js"></script>
+</body>
+</html>

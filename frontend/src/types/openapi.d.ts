@@ -407,6 +407,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assignments/{assignmentId}/exam-pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * 下載考場包（離線考場用，不含標準答案）
+         * @description 只限考試。名單為班上 ACTIVE 的學生。
+         */
+        get: operations["exportExamPack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assignments/{assignmentId}/exam-pack/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 匯入考場答卷（已評分或已發還的不覆蓋，可重複匯入）
+         * @description 每人一份，照線上交卷的流程收卷與自動計分（整份選擇題會直接成為 GRADED）。不在班上的學生略過。
+         */
+        post: operations["importExamAnswers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assignments/{assignmentId}/attachments/{attachmentId}": {
         parameters: {
             query?: never;
@@ -2861,6 +2905,123 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AssignmentDetail"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    exportExamPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 考場包 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        format: "ees-exam-pack";
+                        /** @enum {integer} */
+                        version: 1;
+                        /** Format: date-time */
+                        exportedAt: string;
+                        assignment: {
+                            /** Format: uuid */
+                            id: string;
+                            title: string;
+                            description: string | null;
+                            durationMinutes: number | null;
+                            shuffleQuestions: boolean;
+                        };
+                        /** @description 題目，不含 answer */
+                        questions: components["schemas"]["AssignmentQuestion"][];
+                        /** @description { studentId: 延長分鐘 } */
+                        extraMinutes: {
+                            [key: string]: number;
+                        };
+                        students: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            studentNumber: string | null;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importExamAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["assignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    format: "ees-exam-answers";
+                    /** @enum {integer} */
+                    version: 1;
+                    /**
+                     * Format: uuid
+                     * @description 要和網址的 assignmentId 相同
+                     */
+                    assignmentId: string;
+                    /** Format: date-time */
+                    exportedAt: string;
+                    submissions: {
+                        /** Format: uuid */
+                        studentId: string;
+                        answers: {
+                            [key: string]: string;
+                        };
+                        /** Format: date-time */
+                        startedAt: string;
+                        /**
+                         * Format: date-time
+                         * @description null 時以 exportedAt 計
+                         */
+                        submittedAt?: string | null;
+                    }[];
+                    /** @description 考場裡對不到名單的答卷，雲端不處理 */
+                    unmatched?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description 匯入結果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        imported: number;
+                        skipped: {
+                            studentId: string;
+                            reason: string;
+                        }[];
                     };
                 };
             };
